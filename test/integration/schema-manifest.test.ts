@@ -68,7 +68,7 @@ describe('GTFS schema manifest', () => {
   });
 
   test('declares the GTFS Schedule reference revision', () => {
-    assert.equal(gtfsScheduleReferenceRevision, '2026-09-16');
+    assert.equal(gtfsScheduleReferenceRevision, '2026-11-26');
     assert.equal(gtfsManifest.shapes.presence, 'conditionally-required');
     assert.equal(gtfsManifest.networks.presence, 'conditionally-forbidden');
     assert.equal(
@@ -566,6 +566,7 @@ describe('GTFS schema manifest', () => {
     const canonicalKeyTables = [
       'agency',
       'attributions',
+      'licenses',
       'fare_products',
       'fare_rules',
       'fare_leg_rules',

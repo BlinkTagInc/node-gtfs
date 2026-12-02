@@ -165,6 +165,30 @@ const scheduleNoticeContracts = [
     tables: [conditionalAgencyTable],
     modes: errorModes,
   },
+  ...(
+    [
+      [
+        'both license fields',
+        'licensed_table_name,license_spdx_id,custom_license_url\nshapes,MIT,https://example.org/terms',
+      ],
+      ['neither license field', 'licensed_table_name\nshapes'],
+    ] as const
+  ).map(
+    ([name, csv]) =>
+      ({
+        name,
+        code: GtfsValidationNoticeCode.CONDITIONAL_PRESENCE,
+        severity: 'error',
+        filename: 'licenses.txt',
+        position: { kind: 'csv', recordNumber: 1, csvLineNumber: 2 },
+        field: undefined,
+        message:
+          'licenses.txt CSV record 1 (ending at line 2) must specify exactly one of license_spdx_id and custom_license_url',
+        files: { 'licenses.txt': csv },
+        tables: [compiledTableRegistry.licenses],
+        modes: errorModes,
+      }) as const,
+  ),
   {
     name: 'missing advisory reference',
     code: GtfsValidationNoticeCode.REFERENCE_NOT_FOUND,

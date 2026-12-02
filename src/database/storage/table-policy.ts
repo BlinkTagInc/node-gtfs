@@ -137,6 +137,9 @@ export const tableStoragePolicies = {
   levels: {
     keyStrategy: 'columns',
   },
+  licenses: {
+    keyStrategy: 'canonical',
+  },
   location_group_stops: {
     keyStrategy: 'columns',
     indexes: ['stop_id'],

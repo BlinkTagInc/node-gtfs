@@ -17,6 +17,7 @@ import type {
   FeedInfo,
   Frequencies,
   Levels,
+  Licenses,
   LocationGroupStops,
   LocationGroups,
   Locations,
@@ -154,6 +155,9 @@ type FileRowTypeAssertions = [
   Assert<Equal<Levels, GtfsDefaultRow<typeof tables.levels>>>,
   Assert<Equal<Levels, RootApi.Levels>>,
   Assert<Equal<Levels, SchemaApi.Levels>>,
+  Assert<Equal<Licenses, GtfsDefaultRow<typeof tables.licenses>>>,
+  Assert<Equal<Licenses, RootApi.Licenses>>,
+  Assert<Equal<Licenses, SchemaApi.Licenses>>,
   Assert<
     Equal<LocationGroupStops, GtfsDefaultRow<typeof tables.locationGroupStops>>
   >,

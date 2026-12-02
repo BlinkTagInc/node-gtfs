@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "scheduleReferenceRevision": "2026-09-16",
+  "scheduleReferenceRevision": "2026-11-26",
   "statements": [
     {
       "type": "table",
@@ -331,6 +331,18 @@
       "name": "levels",
       "tableName": "levels",
       "sql": "CREATE TABLE \"levels\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"level_id\" text NOT NULL COLLATE BINARY, \"level_index\" real CHECK((TYPEOF(\"level_index\") = 'real' OR \"level_index\" IS NULL)) NOT NULL , \"level_name\" text COLLATE BINARY, \"_node_gtfs_casefold_level_name\" TEXT COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"level_id\"))"
+    },
+    {
+      "type": "index",
+      "name": "idx_licenses_source_id",
+      "tableName": "licenses",
+      "sql": "CREATE INDEX \"idx_licenses_source_id\" ON \"licenses\" (\"source_id\")"
+    },
+    {
+      "type": "table",
+      "name": "licenses",
+      "tableName": "licenses",
+      "sql": "CREATE TABLE \"licenses\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"licensed_table_name\" text COLLATE BINARY, \"license_spdx_id\" text COLLATE BINARY, \"custom_license_url\" text COLLATE BINARY, \"_unknown_fields\" JSON, \"_node_gtfs_key\" TEXT NOT NULL CHECK(length(\"_node_gtfs_key\") = 64), UNIQUE (\"_node_gtfs_key\"))"
     },
     {
       "type": "index",

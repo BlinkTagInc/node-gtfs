@@ -31,6 +31,22 @@ export function validateGtfsSemanticConstraints({
   const notices: GtfsValidationNotice[] = [];
   for (const { row, position } of source.records) {
     for (const constraint of table.constraints ?? []) {
+      if (constraint.kind === 'exactly-one') {
+        const [left, right] = constraint.fields;
+        if (isEmptyGtfsValue(row[left]) === isEmptyGtfsValue(row[right])) {
+          notices.push(
+            createValidationNotice(options, {
+              code: GtfsValidationNoticeCode.CONDITIONAL_PRESENCE,
+              severity: 'error',
+              message: `${table.filename} ${formatGtfsSourcePosition(position)} must specify exactly one of ${left} and ${right}`,
+              filename: table.filename,
+              position,
+              details: { fields: constraint.fields },
+            }),
+          );
+        }
+        continue;
+      }
       if (constraint.kind === 'conditional-presence') {
         if (!matchesGtfsRowCondition(row, constraint.when)) {
           continue;

@@ -15,6 +15,7 @@ export { fareTransferRules } from './gtfs-schedule/fare-transfer-rules.ts';
 export { feedInfo } from './gtfs-schedule/feed-info.ts';
 export { frequencies } from './gtfs-schedule/frequencies.ts';
 export { levels } from './gtfs-schedule/levels.ts';
+export { licenses } from './gtfs-schedule/licenses.ts';
 export { locationGroupStops } from './gtfs-schedule/location-group-stops.ts';
 export { locationGroups } from './gtfs-schedule/location-groups.ts';
 export { locations } from './gtfs-schedule/locations.ts';

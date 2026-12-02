@@ -115,7 +115,12 @@ export interface GtfsConditionalPresenceConstraint {
 }
 
 export type GtfsSemanticConstraint =
-  GtfsRangeConstraint | GtfsConditionalPresenceConstraint;
+  | GtfsRangeConstraint
+  | GtfsConditionalPresenceConstraint
+  | {
+      readonly kind: 'exactly-one';
+      readonly fields: readonly [string, string];
+    };
 
 export type GtfsKeyStrategy = 'columns' | 'canonical' | 'none';
 

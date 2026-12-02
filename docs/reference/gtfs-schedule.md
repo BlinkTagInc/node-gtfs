@@ -6,7 +6,7 @@
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
-Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/schedule/reference/) revised 2026-09-16. For full field meanings and conditional requirements, consult that reference.
+Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/schedule/reference/) revised 2026-11-26. For full field meanings and conditional requirements, consult that reference.
 
 | File or table                                       | Repository                         |
 | --------------------------------------------------- | ---------------------------------- |
@@ -26,6 +26,7 @@ Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/sc
 | [`feed_info.txt`](#feed_info)                       | `gtfs.schedule.feedInfo`           |
 | [`frequencies.txt`](#frequencies)                   | `gtfs.schedule.frequencies`        |
 | [`levels.txt`](#levels)                             | `gtfs.schedule.levels`             |
+| [`licenses.txt`](#licenses)                         | `gtfs.schedule.licenses`           |
 | [`location_group_stops.txt`](#location_group_stops) | `gtfs.schedule.locationGroupStops` |
 | [`location_groups.txt`](#location_groups)           | `gtfs.schedule.locationGroups`     |
 | [`locations.geojson`](#locations)                   | `gtfs.schedule.locations`          |
@@ -520,6 +521,31 @@ Primary key: `level_id`.
 | `level_name`  | string or null | optional | Supports case-insensitive comparison. |
 
 Returned without `select()`: `source_id`, `level_id`, `level_index`, `level_name`.
+
+## licenses
+
+Repository: `gtfs.schedule.licenses`. Database table: `licenses`.
+
+File: `licenses.txt` (optional).
+
+Primary key: `licensed_table_name`.
+
+A row with an empty `licensed_table_name` sets the feed-wide default. A row naming a table, such as `shapes`, overrides that default for that file.
+
+### Fields
+
+| Field                 | Returned value | Presence                | Defaults and value rules            |
+| --------------------- | -------------- | ----------------------- | ----------------------------------- |
+| `source_id`           | string         | required                | Source identity added by node-GTFS. |
+| `licensed_table_name` | string or null | optional                | —                                   |
+| `license_spdx_id`     | string or null | conditionally forbidden | —                                   |
+| `custom_license_url`  | string or null | conditionally forbidden | —                                   |
+
+Returned without `select()`: `source_id`, `licensed_table_name`, `license_spdx_id`, `custom_license_url`.
+
+### Cross-field rules
+
+- Supply exactly one of `license_spdx_id` and `custom_license_url`.
 
 ## location_group_stops
 

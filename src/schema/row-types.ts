@@ -31,6 +31,7 @@ export type FareTransferRules = GtfsDefaultRow<typeof tables.fareTransferRules>;
 export type FeedInfo = GtfsDefaultRow<typeof tables.feedInfo>;
 export type Frequencies = GtfsDefaultRow<typeof tables.frequencies>;
 export type Levels = GtfsDefaultRow<typeof tables.levels>;
+export type Licenses = GtfsDefaultRow<typeof tables.licenses>;
 export type LocationGroupStops = GtfsDefaultRow<
   typeof tables.locationGroupStops
 >;

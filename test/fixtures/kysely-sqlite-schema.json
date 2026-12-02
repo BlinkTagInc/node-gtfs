@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "scheduleReferenceRevision": "2026-09-16",
+  "scheduleReferenceRevision": "2026-11-26",
   "adapter": "kysely",
   "dialect": "sqlite",
   "verification": "sql-compilation",
@@ -33,6 +33,7 @@
         "feed_info",
         "frequencies",
         "levels",
+        "licenses",
         "location_group_stops",
         "location_groups",
         "locations",
@@ -164,6 +165,10 @@
         },
         {
           "sql": "create table \"levels\" (\"source_id\" text collate BINARY not null, \"level_id\" text collate BINARY not null, \"level_index\" double precision not null, \"level_name\" text collate BINARY, \"_node_gtfs_casefold_level_name\" text collate BINARY, \"_unknown_fields\" text, constraint \"primary_levels\" primary key (\"source_id\", \"level_id\"))",
+          "parameters": []
+        },
+        {
+          "sql": "create table \"licenses\" (\"source_id\" text collate BINARY not null, \"licensed_table_name\" text collate BINARY, \"license_spdx_id\" text collate BINARY, \"custom_license_url\" text collate BINARY, \"_unknown_fields\" text, \"_node_gtfs_key\" varchar(64) not null, constraint \"check_licenses__node_gtfs_key\" check (length(\"_node_gtfs_key\") = 64), constraint \"unique_licenses__node_gtfs_key\" unique (\"_node_gtfs_key\"))",
           "parameters": []
         },
         {
@@ -460,6 +465,10 @@
         },
         {
           "sql": "create index \"idx_fare_transfer_rules_source_id\" on \"fare_transfer_rules\" (\"source_id\")",
+          "parameters": []
+        },
+        {
+          "sql": "create index \"idx_licenses_source_id\" on \"licenses\" (\"source_id\")",
           "parameters": []
         },
         {

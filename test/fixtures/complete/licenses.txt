@@ -1,0 +1,3 @@
+licensed_table_name,license_spdx_id,custom_license_url
+,CC-BY-4.0,
+shapes,,https://example.org/licenses/shapes

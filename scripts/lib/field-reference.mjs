@@ -105,6 +105,12 @@ function renderTable(table) {
     `Primary key: ${table.primaryKey.map(code).join(', ') || 'none'}.`,
     '',
   );
+  if (table.filename === 'licenses.txt') {
+    lines.push(
+      'A row with an empty `licensed_table_name` sets the feed-wide default. A row naming a table, such as `shapes`, overrides that default for that file.',
+      '',
+    );
+  }
   if (table.filename === 'locations.geojson') {
     lines.push(
       'Each feature becomes one row: `id` comes from the feature ID, `stop_name` and `stop_desc` from its properties, and `geometry` is a JSON string.',
@@ -171,6 +177,10 @@ function renderTable(table) {
       if (constraint.kind === 'range') {
         lines.push(
           `- ${code(constraint.endField)} must be ${constraint.allowEqual ? 'at least' : 'greater than'} ${code(constraint.startField)}.`,
+        );
+      } else if (constraint.kind === 'exactly-one') {
+        lines.push(
+          `- Supply exactly one of ${constraint.fields.map(code).join(' and ')}.`,
         );
       } else {
         lines.push(

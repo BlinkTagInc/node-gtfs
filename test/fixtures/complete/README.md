@@ -1,7 +1,7 @@
 # Complete GTFS fixture
 
 A small, hand-written static GTFS feed in which **every `gtfs-schedule` table has rows
-and every column holds a non-null value** (32 tables, 220 columns).
+and every column holds a non-null value**.
 
 It exists because the real-agency fixture (`caltrain_20160406.zip`) leaves 53 of
 63 tables empty and 38% of the columns in the tables it does populate entirely

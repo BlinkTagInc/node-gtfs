@@ -106,6 +106,12 @@ export function validateDomainFields<Fields extends GtfsDomainFields>(
           `Invalid GTFS table ${tableName}: range constraint references an unknown field`,
         );
       }
+    } else if (constraint.kind === 'exactly-one') {
+      if (constraint.fields.some((field) => !fieldNames.has(field))) {
+        throw new Error(
+          `Invalid GTFS table ${tableName}: exactly-one constraint references an unknown field`,
+        );
+      }
     } else {
       if (!fieldNames.has(constraint.field)) {
         throw new Error(

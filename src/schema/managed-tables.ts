@@ -119,6 +119,10 @@ export const levels = toManagedGtfsTable(
   definitions.levels,
   tableStoragePolicies[definitions.levels.tableName],
 );
+export const licenses = toManagedGtfsTable(
+  definitions.licenses,
+  tableStoragePolicies[definitions.licenses.tableName],
+);
 export const locationGroupStops = toManagedGtfsTable(
   definitions.locationGroupStops,
   tableStoragePolicies[definitions.locationGroupStops.tableName],

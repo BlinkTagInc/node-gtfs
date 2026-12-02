@@ -42,6 +42,7 @@ export interface GtfsScheduleRepositories {
   readonly feedInfo: GtfsRepository<'feed_info'>;
   readonly frequencies: GtfsRepository<'frequencies'>;
   readonly levels: GtfsRepository<'levels'>;
+  readonly licenses: GtfsRepository<'licenses'>;
   readonly locationGroupStops: GtfsRepository<'location_group_stops'>;
   readonly locationGroups: GtfsRepository<'location_groups'>;
   readonly locations: GtfsRepository<'locations'>;
@@ -163,6 +164,7 @@ export const generatedRepositoryDefinitions = [
   { propertyPath: ['schedule', 'feedInfo'], registryKey: 'feedInfo' },
   { propertyPath: ['schedule', 'frequencies'], registryKey: 'frequencies' },
   { propertyPath: ['schedule', 'levels'], registryKey: 'levels' },
+  { propertyPath: ['schedule', 'licenses'], registryKey: 'licenses' },
   {
     propertyPath: ['schedule', 'locationGroupStops'],
     registryKey: 'locationGroupStops',

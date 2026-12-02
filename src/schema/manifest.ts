@@ -14,7 +14,7 @@ import type {
 } from './define-table.ts';
 
 /** GTFS Schedule reference revision used for the standard-table metadata. */
-export const gtfsScheduleReferenceRevision = '2026-09-16';
+export const gtfsScheduleReferenceRevision = '2026-11-26';
 
 export interface GtfsManifestEntry {
   readonly filename: string | null;
