@@ -1,6 +1,6 @@
 {
   "name": "gtfs",
-  "version": "4.21.1",
+  "version": "4.21.2",
   "description": "Import GTFS transit data into SQLite, PostgreSQL, or MySQL and query routes, stops, times and fares",
   "keywords": [
     "gtfs",
