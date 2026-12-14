@@ -12,7 +12,7 @@ jobs:
       - name: Setup pnpm and Node
         uses: pnpm/setup@v2
         with:
-          runtime: node@22
+          runtime: node@26
           cache: true
 
       - run: pnpm run lint
@@ -77,7 +77,7 @@ jobs:
       - name: Setup pnpm and Node
         uses: pnpm/setup@v2
         with:
-          runtime: node@22
+          runtime: node@26
           cache: true
 
       - run: pnpm run build
@@ -95,7 +95,7 @@ jobs:
       - name: Setup pnpm and Node
         uses: pnpm/setup@v2
         with:
-          runtime: node@22
+          runtime: node@26
           cache: true
 
       - run: pnpm run test:release
