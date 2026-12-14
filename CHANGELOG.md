@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dependency updates
 
+### Fixed
+
+- Restored MySQL 8.4 integration tests in GitHub Actions by allowing RSA public key retrieval only for the temporary CI database.
+
 ## [5.0.0-beta.2] - 2026-11-22
 
 ### Changed

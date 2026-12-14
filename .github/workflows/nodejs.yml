@@ -94,7 +94,8 @@ jobs:
       - run: pnpm run test:databases
         env:
           GTFS_TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/gtfs
-          GTFS_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/gtfs
+          # Allow RSA key retrieval only for this job's disposable MySQL service.
+          GTFS_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/gtfs?allowPublicKeyRetrieval=true
 
   release-test:
     runs-on: ubuntu-latest
