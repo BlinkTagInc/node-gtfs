@@ -12,7 +12,7 @@ jobs:
       - name: Setup pnpm and Node
         uses: pnpm/setup@v2
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
 
       - run: pnpm run lint
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup pnpm and Node
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@v3
         with:
           runtime: node@${{ matrix.node }}
           cache: true
@@ -86,9 +86,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup pnpm and Node
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@v3
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
 
       - run: pnpm run test:databases
@@ -103,9 +103,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Setup pnpm and Node
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@v3
         with:
-          runtime: node@24
+          runtime: node@26
           cache: true
 
       - run: pnpm run test:release
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Build with contributor tooling
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@v3
         with:
           runtime: node@24
           cache: true
@@ -130,7 +130,7 @@ jobs:
       - run: npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
 
       - name: Select the exact minimum package runtime
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 24.22.3
 

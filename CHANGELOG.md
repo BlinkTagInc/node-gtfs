@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Support GTFS Schedule `licenses.txt` for feed-wide and table-specific licenses.
 
+### Updated
+
+- Dependency updates
+
 ## [5.0.0-beta.2] - 2026-11-22
 
 ### Changed
