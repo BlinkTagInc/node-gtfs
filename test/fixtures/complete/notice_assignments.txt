@@ -1,0 +1,5 @@
+notice_id,table_name,record_id
+FN1,routes,FR1
+FN1,trips,FT2
+FN2,trip_segments,FSEG1
+FN2,trip_segments,FSEG2

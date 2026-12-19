@@ -3,10 +3,9 @@
 A small, hand-written static GTFS feed in which **every `gtfs-schedule` table has rows
 and every column holds a non-null value**.
 
-It exists because the real-agency fixture (`caltrain_20160406.zip`) leaves 53 of
-63 tables empty and 38% of the columns in the tables it does populate entirely
-NULL. Those columns were only ever asserted as `null`, so nothing verified that
-a real value survives import, storage, and export. This fixture covers that.
+The real-agency fixture (`caltrain_20160406.zip`) populates only 10 of the
+36 GTFS Schedule tables. Even in those tables, some columns are always NULL.
+This fixture verifies that real values survive import, storage, and export.
 
 Values are deliberately distinctive (`safe_duration_factor=1.25`,
 `shape_dist_traveled=1500.75`, `route_sort_order=1`) so a column that gets

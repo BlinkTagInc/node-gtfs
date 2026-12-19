@@ -45,6 +45,11 @@ function planGtfsReferenceFields(
         if (reference.when !== undefined) {
           fields.add(reference.when.field);
         }
+        // Reuse the primary key index for composite references.
+        if (reference.scopeField !== undefined) {
+          fields.add(reference.scopeField);
+          continue;
+        }
         const targets =
           targetFields.get(reference.targetFilename) ?? new Set<string>();
         targets.add(reference.targetField);
@@ -113,6 +118,22 @@ async function validateGtfsCrossFileRules({
     ]);
   }
   if (options.mode !== 'off') {
+    if (
+      parsedFiles.has('notices.txt') &&
+      tablesByFilename.has('notice_assignments.txt') &&
+      !parsedFiles.has('notice_assignments.txt') &&
+      !options.excludeFiles?.includes('notice_assignments.txt')
+    ) {
+      store.addNotices(finalPhase, [
+        createValidationNotice(options, {
+          code: GtfsValidationNoticeCode.REQUIRED_FILE_MISSING,
+          severity: 'error',
+          message:
+            'notice_assignments.txt is required when notices.txt is provided',
+          filename: 'notice_assignments.txt',
+        }),
+      ]);
+    }
     // Restore manifest ordering for reference notices after the agency-first scan.
     options.onProgress?.({ stage: 'references', phase: 'start' });
     await cancellationCheckpoint();
@@ -188,10 +209,18 @@ async function validateGtfsCrossFileRules({
             options,
             parsedFiles: new Map([[filename, { ...source, records }]]),
             tablesByFilename,
-            targetIndex(filename, field) {
+            targetIndex(filename, field, scopeField) {
+              if (scopeField !== undefined) {
+                return parsedFiles.has(filename)
+                  ? store.primaryKeys(filename)
+                  : undefined;
+              }
               return targetIndexes.get(filename)?.get(field);
             },
             referenceSeverity({ filename, field, row }) {
+              if (filename === 'notice_assignments.txt') {
+                return 'error';
+              }
               return filename === 'trips.txt' &&
                 field === 'shape_id' &&
                 shapeRequirements?.requiresShape(row)

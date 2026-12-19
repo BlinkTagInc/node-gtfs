@@ -1,0 +1,3 @@
+trip_segment_id,trip_id,from_stop_sequence,to_stop_sequence
+FSEG1,FT1,1,2
+FSEG2,FT2,1,1

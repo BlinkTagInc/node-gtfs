@@ -2,7 +2,7 @@
 
 # GTFS-to-HTML field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
@@ -41,8 +41,6 @@ Returned without `select()`: `source_id`, `note_id`, `symbol`, `note`, `scope`, 
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field          | Target file and field             | Applies when |
 | -------------- | --------------------------------- | ------------ |
 | `timetable_id` | `timetables.txt` → `timetable_id` | always       |
@@ -74,8 +72,6 @@ Primary key: `note_id`, `timetable_id`, `route_id`, `trip_id`, `stop_id`, `stop_
 Returned without `select()`: `source_id`, `note_id`, `timetable_id`, `route_id`, `trip_id`, `stop_id`, `stop_sequence`, `show_on_stoptime`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field          | Target file and field             | Applies when |
 | -------------- | --------------------------------- | ------------ |
@@ -124,8 +120,6 @@ Primary key: `timetable_id`, `stop_id`, `stop_sequence`.
 Returned without `select()`: `source_id`, `timetable_id`, `stop_id`, `stop_sequence`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field          | Target file and field             | Applies when |
 | -------------- | --------------------------------- | ------------ |
@@ -180,8 +174,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 | `end_service_day_seconds`   | `end_time`   | number or null; service-day seconds | no                  |
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field               | Target file and field                       | Applies when |
 | ------------------- | ------------------------------------------- | ------------ |

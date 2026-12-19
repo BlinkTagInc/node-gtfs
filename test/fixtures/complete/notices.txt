@@ -1,0 +1,3 @@
+notice_id,display_text
+FN1,Bike reservations recommended.
+FN2,"For the museum, use the rear exit."

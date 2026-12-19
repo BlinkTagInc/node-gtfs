@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "scheduleReferenceRevision": "2026-11-26",
+  "scheduleReferenceRevision": "2026-12-17",
   "statements": [
     {
       "type": "table",
@@ -373,6 +373,24 @@
       "name": "networks",
       "tableName": "networks",
       "sql": "CREATE TABLE \"networks\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"network_id\" text NOT NULL COLLATE BINARY, \"network_name\" text COLLATE BINARY, \"_node_gtfs_casefold_network_name\" TEXT COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"network_id\"))"
+    },
+    {
+      "type": "index",
+      "name": "idx_notice_assignments_table_name_record_id",
+      "tableName": "notice_assignments",
+      "sql": "CREATE INDEX \"idx_notice_assignments_table_name_record_id\" ON \"notice_assignments\" (\"table_name\", \"record_id\")"
+    },
+    {
+      "type": "table",
+      "name": "notice_assignments",
+      "tableName": "notice_assignments",
+      "sql": "CREATE TABLE \"notice_assignments\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"notice_id\" text NOT NULL COLLATE BINARY, \"table_name\" text CHECK(\"table_name\" IN ('routes', 'trips', 'trip_segments')) NOT NULL COLLATE BINARY, \"record_id\" text NOT NULL COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))"
+    },
+    {
+      "type": "table",
+      "name": "notices",
+      "tableName": "notices",
+      "sql": "CREATE TABLE \"notices\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"notice_id\" text NOT NULL COLLATE BINARY, \"display_text\" text NOT NULL COLLATE BINARY, \"_node_gtfs_casefold_display_text\" TEXT COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"notice_id\"))"
     },
     {
       "type": "table",
@@ -967,6 +985,18 @@
       "name": "trip_modifications",
       "tableName": "trip_modifications",
       "sql": "CREATE TABLE \"trip_modifications\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"realtime_feed_id\" text NOT NULL COLLATE BINARY, \"entity_id\" text NOT NULL COLLATE BINARY, \"selected_trips\" json COLLATE BINARY, \"start_times\" json COLLATE BINARY, \"service_dates\" json COLLATE BINARY, \"modifications\" json COLLATE BINARY, \"created_at_unix_seconds\" integer CHECK(\"created_at_unix_seconds\" >= 0 AND (TYPEOF(\"created_at_unix_seconds\") = 'integer' OR \"created_at_unix_seconds\" IS NULL)) NOT NULL , \"expires_at_unix_seconds\" integer CHECK(\"expires_at_unix_seconds\" >= 0 AND (TYPEOF(\"expires_at_unix_seconds\") = 'integer' OR \"expires_at_unix_seconds\" IS NULL)) NOT NULL , \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"realtime_feed_id\", \"entity_id\"))"
+    },
+    {
+      "type": "index",
+      "name": "idx_trip_segments_trip_id",
+      "tableName": "trip_segments",
+      "sql": "CREATE INDEX \"idx_trip_segments_trip_id\" ON \"trip_segments\" (\"trip_id\")"
+    },
+    {
+      "type": "table",
+      "name": "trip_segments",
+      "tableName": "trip_segments",
+      "sql": "CREATE TABLE \"trip_segments\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"trip_segment_id\" text NOT NULL COLLATE BINARY, \"trip_id\" text NOT NULL COLLATE BINARY, \"from_stop_sequence\" integer CHECK(\"from_stop_sequence\" >= 0 AND (TYPEOF(\"from_stop_sequence\") = 'integer' OR \"from_stop_sequence\" IS NULL)) NOT NULL , \"to_stop_sequence\" integer CHECK(\"to_stop_sequence\" >= 0 AND (TYPEOF(\"to_stop_sequence\") = 'integer' OR \"to_stop_sequence\" IS NULL)) NOT NULL , \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"trip_segment_id\"))"
     },
     {
       "type": "index",

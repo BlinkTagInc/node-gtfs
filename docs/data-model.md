@@ -56,8 +56,8 @@ console.log(routes.fields.route_type.kind);
 
 A field definition includes its `kind` and, where applicable, `presence`,
 `defaultValue`, `minimum`, `maximum`, `values`, `references`, and
-`supportsCaseInsensitiveComparison`. Conditional references include a
-`when` condition; do not assume all possible targets apply to every row.
+`supportsCaseInsensitiveComparison`. A reference can use `when` to select a target
+or `scopeField` to require a shared value such as `trip_id` on both records.
 
 `gtfs.schema.tables` and each repository's `tableName`, `filename`, and
 `specification` provide a smaller metadata view. These describe registered
@@ -121,10 +121,12 @@ accounts for `source_id`; nullable multi-field keys are enforced even when
 parts of the key are empty. GTFS-Realtime identities additionally use GTFS-Realtime feed,
 snapshot, or child-position fields as appropriate.
 
-References describe relationships, not enforced database foreign keys.
-Import validation can report missing references; an absent related row does
-not automatically prevent all other rows from being stored. Use
-[SQL joins](sql-queries.md#joining-related-records) for source-aware relationships.
+In a **References** table, **Applies when** shows which targets apply to
+each row. A match in any applicable target with the same `source_id` is enough.
+
+The database does not enforce these references as foreign keys.
+[Import validation](validation.md) can report missing references. When
+[joining records](sql-queries.md#joining-related-records), include `source_id` in the join.
 
 Translations keep their specification field names and reference values.
 For example, `translations.record_sub_id` can refer to a stop sequence,

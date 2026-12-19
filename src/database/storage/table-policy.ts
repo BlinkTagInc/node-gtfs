@@ -153,6 +153,13 @@ export const tableStoragePolicies = {
   networks: {
     keyStrategy: 'columns',
   },
+  notice_assignments: {
+    keyStrategy: 'columns',
+    indexes: [['table_name', 'record_id']],
+  },
+  notices: {
+    keyStrategy: 'columns',
+  },
   operators: {
     keyStrategy: 'columns',
   },
@@ -347,6 +354,10 @@ export const tableStoragePolicies = {
   trip_modifications: {
     keyStrategy: 'columns',
     indexes: [['source_id', 'expires_at_unix_seconds']],
+  },
+  trip_segments: {
+    keyStrategy: 'columns',
+    indexes: ['trip_id'],
   },
   trip_update_stop_time_updates: {
     keyStrategy: 'columns',

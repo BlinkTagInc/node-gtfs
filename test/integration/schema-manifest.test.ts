@@ -68,7 +68,13 @@ describe('GTFS schema manifest', () => {
   });
 
   test('declares the GTFS Schedule reference revision', () => {
-    assert.equal(gtfsScheduleReferenceRevision, '2026-11-26');
+    assert.equal(gtfsScheduleReferenceRevision, '2026-12-17');
+    assert.equal(gtfsManifest.notices.presence, 'optional');
+    assert.equal(
+      gtfsManifest.notice_assignments.presence,
+      'conditionally-required',
+    );
+    assert.equal(gtfsManifest.trip_segments.presence, 'optional');
     assert.equal(gtfsManifest.shapes.presence, 'conditionally-required');
     assert.equal(gtfsManifest.networks.presence, 'conditionally-forbidden');
     assert.equal(
@@ -630,6 +636,21 @@ describe('GTFS schema manifest', () => {
             files.get(reference.targetFilename)?.fields[reference.targetField],
             context,
           );
+          if (reference.scopeField !== undefined) {
+            assert.ok(table.fields[reference.scopeField], context);
+            assert.deepEqual(
+              files.get(reference.targetFilename)?.primaryKey,
+              [reference.scopeField, reference.targetField],
+              context,
+            );
+            assert.equal(
+              joins
+                .get(table.tableName)
+                ?.some((join) => join.sourceField === name),
+              false,
+              context,
+            );
+          }
           if (reference.when) {
             assert.ok(table.fields[reference.when.field], context);
           }
@@ -681,6 +702,7 @@ describe('GTFS schema manifest', () => {
         ['pathways', 'pathways.txt', 'pathway_id'],
         ['levels', 'levels.txt', 'level_id'],
         ['attributions', 'attributions.txt', 'attribution_id'],
+        ['notices', 'notices.txt', 'notice_id'],
         ['calendar', 'calendar.txt', 'service_id'],
         ['calendar_dates', 'calendar_dates.txt', 'service_id'],
         ['fare_attributes', 'fare_attributes.txt', 'fare_id'],

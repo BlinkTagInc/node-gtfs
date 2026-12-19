@@ -2,7 +2,7 @@
 
 # TODS field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
@@ -89,8 +89,6 @@ Returned without `select()`: `source_id`, `date`, `service_id`, `run_id`, `emplo
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field        | Target file and field           | Applies when |
 | ------------ | ------------------------------- | ------------ |
 | `service_id` | `run_events.txt` → `service_id` | always       |
@@ -128,8 +126,6 @@ Primary key: `route_id`.
 Returned without `select()`: `source_id`, `route_id`, `agency_id`, `route_short_name`, `route_long_name`, `route_desc`, `route_type`, `route_url`, `route_color`, `route_text_color`, `route_sort_order`, `continuous_pickup`, `continuous_drop_off`, `network_id`, `cemv_support`, `TODS_delete`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field       | Target file and field      | Applies when |
 | ----------- | -------------------------- | ------------ |
@@ -175,8 +171,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 | `end_service_day_seconds`   | `end_time`   | number; service-day seconds | no                  |
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field            | Target file and field                          | Applies when |
 | ---------------- | ---------------------------------------------- | ------------ |
@@ -245,8 +239,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field                      | Target file and field                       | Applies when |
 | -------------------------- | ------------------------------------------- | ------------ |
 | `trip_id`                  | `trips.txt` → `trip_id`                     | always       |
@@ -293,8 +285,6 @@ Primary key: `stop_id`.
 Returned without `select()`: `source_id`, `stop_id`, `stop_code`, `stop_name`, `tts_stop_name`, `stop_desc`, `stop_lat`, `stop_lon`, `zone_id`, `stop_url`, `location_type`, `parent_station`, `stop_timezone`, `wheelchair_boarding`, `level_id`, `platform_code`, `stop_access`, `TODS_delete`, `TODS_location_type`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field            | Target file and field              | Applies when |
 | ---------------- | ---------------------------------- | ------------ |
@@ -354,8 +344,6 @@ Returned without `select()`: `source_id`, `route_id`, `service_id`, `trip_id`, `
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field        | Target file and field                          | Applies when |
 | ------------ | ---------------------------------------------- | ------------ |
 | `route_id`   | `routes.txt` → `route_id`                      | always       |
@@ -387,8 +375,6 @@ Primary key: `date`, `block_id`, `service_id`.
 Returned without `select()`: `source_id`, `date`, `service_id`, `block_id`, `vehicle_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field        | Target file and field                          | Applies when |
 | ------------ | ---------------------------------------------- | ------------ |

@@ -5,6 +5,7 @@ type KeyScope = 'primary' | 'storage';
 const positionKinds = { csv: 0, geojson: 1, realtime: 2 } as const;
 
 export interface GtfsValidationKeyTracker {
+  has(key: string): boolean;
   register(
     key: string,
     position: GtfsSourcePosition,
@@ -38,6 +39,9 @@ export function createGtfsValidationKeyStore(database: Database.Database) {
     }
     const scopeId = ++nextScopeId;
     tracker = {
+      has(key) {
+        return find.get(scopeId, key) !== undefined;
+      },
       register(key, position) {
         // The common unique case needs one database call and no serialization.
         const result = insert.run(

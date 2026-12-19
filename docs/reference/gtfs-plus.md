@@ -2,7 +2,7 @@
 
 # GTFS+ field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 

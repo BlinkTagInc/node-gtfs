@@ -14,14 +14,26 @@ import type {
 import { isEmptyGtfsValue } from './values.ts';
 import type { GtfsValidationKeyTracker } from '../schedule/import/staging/key-store.ts';
 
-function encodeRowPrimaryKey(
+export function encodeRowPrimaryKey(
   row: Readonly<Record<string, string>>,
   table: CompiledGtfsTable,
 ): string {
   return encodeGtfsCanonicalKey(
-    table.primaryKey.map((field) =>
-      isEmptyGtfsValue(row[field]) ? null : row[field],
-    ),
+    table.primaryKey.map((field) => {
+      const value = row[field];
+      if (isEmptyGtfsValue(value)) {
+        return null;
+      }
+      // Segment endpoints and stop times may use different zero padding.
+      if (
+        table.filename === 'stop_times.txt' &&
+        field === 'stop_sequence' &&
+        Number.isSafeInteger(Number(value))
+      ) {
+        return Number(value);
+      }
+      return value;
+    }),
   );
 }
 

@@ -128,6 +128,11 @@ or `calendar_dates.txt`. A match in either is sufficient. Conditional
 references, such as those in `translations.txt`, are checked only when their
 conditions match the record.
 
+If you supply `notices.txt`, include `notice_assignments.txt`. Each assignment
+must identify an existing notice and a record in the specified table. Both
+ends of a trip segment must match stop sequences on that trip. These checks
+report errors and skip deliberately excluded files.
+
 `GTFS_REFERENCE_NOT_FOUND` can be a warning or an error. References marked
 unambiguous by the schema use error severity; advisory relationships use warning
 severity. Continuous-stop shape requirements can also raise reference severity.

@@ -47,6 +47,8 @@ export type GtfsFieldKind =
 export interface GtfsReference {
   readonly targetFilename: string;
   readonly targetField: string;
+  /** Shared first field of a two-part target primary key. */
+  readonly scopeField?: string;
   /** Narrows a conditional or polymorphic reference using another row field. */
   readonly when?: GtfsRowCondition;
   /** References are validation metadata and never imply a database foreign key. */

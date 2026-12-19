@@ -2,7 +2,7 @@
 
 # GTFS-Realtime field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
@@ -58,8 +58,6 @@ Primary key: `realtime_feed_id`, `alert_id`, `selector_ordinal`.
 Returned without `select()`: `source_id`, `realtime_feed_id`, `alert_id`, `selector_ordinal`, `agency_id`, `stop_id`, `route_id`, `route_type`, `trip_id`, `trip_route_id`, `trip_direction_id`, `trip_start_time`, `trip_start_date`, `trip_schedule_relationship`, `trip_modified_trip_modifications_id`, `trip_modified_trip_affected_trip_id`, `trip_modified_trip_start_time`, `trip_modified_trip_start_date`, `direction_id`, `created_at_unix_seconds`, `expires_at_unix_seconds`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field       | Target file and field      | Applies when |
 | ----------- | -------------------------- | ------------ |
@@ -332,8 +330,6 @@ Returned without `select()`: `source_id`, `realtime_feed_id`, `trip_update_id`, 
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field      | Target file and field     | Applies when |
 | ---------- | ------------------------- | ------------ |
 | `trip_id`  | `trips.txt` → `trip_id`   | always       |
@@ -381,8 +377,6 @@ Primary key: `realtime_feed_id`, `entity_id`.
 Returned without `select()`: `source_id`, `realtime_feed_id`, `entity_id`, `vehicle_id`, `vehicle_label`, `vehicle_license_plate`, `vehicle_wheelchair_accessible`, `trip_id`, `trip_start_time`, `direction_id`, `route_id`, `trip_start_date`, `timestamp`, `schedule_relationship`, `modified_trip_modifications_id`, `modified_trip_affected_trip_id`, `modified_trip_start_time`, `modified_trip_start_date`, `delay`, `trip_properties_trip_id`, `trip_properties_start_date`, `trip_properties_start_time`, `trip_properties_shape_id`, `trip_properties_trip_headsign`, `trip_properties_trip_short_name`, `created_at_unix_seconds`, `expires_at_unix_seconds`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field      | Target file and field     | Applies when |
 | ---------- | ------------------------- | ------------ |
@@ -435,8 +429,6 @@ Primary key: `realtime_feed_id`, `entity_id`.
 Returned without `select()`: `source_id`, `realtime_feed_id`, `entity_id`, `trip_id`, `route_id`, `direction_id`, `trip_start_time`, `trip_start_date`, `schedule_relationship`, `modified_trip_modifications_id`, `modified_trip_affected_trip_id`, `modified_trip_start_time`, `modified_trip_start_date`, `vehicle_id`, `vehicle_label`, `vehicle_license_plate`, `vehicle_wheelchair_accessible`, `bearing`, `latitude`, `longitude`, `speed`, `odometer`, `current_stop_sequence`, `stop_id`, `current_status`, `congestion_level`, `occupancy_status`, `occupancy_percentage`, `multi_carriage_details`, `timestamp`, `created_at_unix_seconds`, `expires_at_unix_seconds`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field     | Target file and field   | Applies when |
 | --------- | ----------------------- | ------------ |

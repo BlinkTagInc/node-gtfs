@@ -9,6 +9,7 @@ const recordIdReferences = [
   ['pathways', 'pathways.txt', 'pathway_id'],
   ['levels', 'levels.txt', 'level_id'],
   ['attributions', 'attributions.txt', 'attribution_id'],
+  ['notices', 'notices.txt', 'notice_id'],
   ['calendar', 'calendar.txt', 'service_id'],
   ['calendar_dates', 'calendar_dates.txt', 'service_id'],
   ['fare_attributes', 'fare_attributes.txt', 'fare_id'],

@@ -2,11 +2,11 @@
 
 # GTFS Schedule field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
-Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/schedule/reference/) revised 2026-11-26. For full field meanings and conditional requirements, consult that reference.
+Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/schedule/reference/) revised 2026-12-17. For full field meanings and conditional requirements, consult that reference.
 
 | File or table                                       | Repository                         |
 | --------------------------------------------------- | ---------------------------------- |
@@ -31,6 +31,8 @@ Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/sc
 | [`location_groups.txt`](#location_groups)           | `gtfs.schedule.locationGroups`     |
 | [`locations.geojson`](#locations)                   | `gtfs.schedule.locations`          |
 | [`networks.txt`](#networks)                         | `gtfs.schedule.networks`           |
+| [`notice_assignments.txt`](#notice_assignments)     | `gtfs.schedule.noticeAssignments`  |
+| [`notices.txt`](#notices)                           | `gtfs.schedule.notices`            |
 | [`pathways.txt`](#pathways)                         | `gtfs.schedule.pathways`           |
 | [`rider_categories.txt`](#rider_categories)         | `gtfs.schedule.riderCategories`    |
 | [`route_networks.txt`](#route_networks)             | `gtfs.schedule.routeNetworks`      |
@@ -42,6 +44,7 @@ Schedule metadata targets the [GTFS reference](https://gtfs.org/documentation/sc
 | [`timeframes.txt`](#timeframes)                     | `gtfs.schedule.timeframes`         |
 | [`transfers.txt`](#transfers)                       | `gtfs.schedule.transfers`          |
 | [`translations.txt`](#translations)                 | `gtfs.schedule.translations`       |
+| [`trip_segments.txt`](#trip_segments)               | `gtfs.schedule.tripSegments`       |
 | [`trips.txt`](#trips)                               | `gtfs.schedule.trips`              |
 
 ## agency
@@ -116,8 +119,6 @@ Returned without `select()`: `source_id`, `attribution_id`, `agency_id`, `route_
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field       | Target file and field      | Applies when |
 | ----------- | -------------------------- | ------------ |
 | `agency_id` | `agency.txt` → `agency_id` | always       |
@@ -165,8 +166,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 | `prior_notice_start_service_day_seconds` | `prior_notice_start_time` | number or null; service-day seconds | no                  |
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field                     | Target file and field         | Applies when |
 | ------------------------- | ----------------------------- | ------------ |
@@ -243,8 +242,6 @@ Returned without `select()`: `source_id`, `fare_id`, `price`, `currency_type`, `
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field       | Target file and field      | Applies when |
 | ----------- | -------------------------- | ------------ |
 | `agency_id` | `agency.txt` → `agency_id` | always       |
@@ -270,8 +267,6 @@ Primary key: `from_network_id`, `to_network_id`, `from_stop_id`, `to_stop_id`.
 Returned without `select()`: `source_id`, `from_network_id`, `to_network_id`, `from_stop_id`, `to_stop_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field             | Target file and field         | Applies when |
 | ----------------- | ----------------------------- | ------------ |
@@ -307,8 +302,6 @@ Primary key: `network_id`, `from_area_id`, `to_area_id`, `from_timeframe_group_i
 Returned without `select()`: `source_id`, `leg_group_id`, `network_id`, `from_area_id`, `to_area_id`, `from_timeframe_group_id`, `to_timeframe_group_id`, `fare_product_id`, `rule_priority`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field                     | Target file and field                   | Applies when |
 | ------------------------- | --------------------------------------- | ------------ |
@@ -363,8 +356,6 @@ Returned without `select()`: `source_id`, `fare_product_id`, `rider_category_id`
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field               | Target file and field                        | Applies when |
 | ------------------- | -------------------------------------------- | ------------ |
 | `rider_category_id` | `rider_categories.txt` → `rider_category_id` | always       |
@@ -392,8 +383,6 @@ Primary key: `fare_id`, `route_id`, `origin_id`, `destination_id`, `contains_id`
 Returned without `select()`: `source_id`, `fare_id`, `route_id`, `origin_id`, `destination_id`, `contains_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field            | Target file and field             | Applies when |
 | ---------------- | --------------------------------- | ------------ |
@@ -427,8 +416,6 @@ Primary key: `from_leg_group_id`, `to_leg_group_id`, `fare_product_id`, `transfe
 Returned without `select()`: `source_id`, `from_leg_group_id`, `to_leg_group_id`, `transfer_count`, `duration_limit`, `duration_limit_type`, `fare_transfer_type`, `fare_product_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field               | Target file and field                   | Applies when |
 | ------------------- | --------------------------------------- | ------------ |
@@ -492,8 +479,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 | `end_service_day_seconds`   | `end_time`   | number; service-day seconds | no                  |
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field     | Target file and field   | Applies when |
 | --------- | ----------------------- | ------------ |
@@ -567,8 +552,6 @@ Returned without `select()`: `source_id`, `location_group_id`, `stop_id`.
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field               | Target file and field                       | Applies when |
 | ------------------- | ------------------------------------------- | ------------ |
 | `location_group_id` | `location_groups.txt` → `location_group_id` | always       |
@@ -632,6 +615,56 @@ Primary key: `network_id`.
 
 Returned without `select()`: `source_id`, `network_id`, `network_name`.
 
+## notice_assignments
+
+Repository: `gtfs.schedule.noticeAssignments`. Database table: `notice_assignments`.
+
+File: `notice_assignments.txt` (conditionally required).
+
+Primary key: `notice_id`, `table_name`, `record_id`.
+
+Include this file whenever you supply `notices.txt`. Set `record_id` to the route, trip, or trip segment ID selected by `table_name`. A route assignment applies to every trip on that route.
+
+### Fields
+
+| Field        | Returned value | Presence | Defaults and value rules                                  |
+| ------------ | -------------- | -------- | --------------------------------------------------------- |
+| `source_id`  | string         | required | Source identity added by node-GTFS.                       |
+| `notice_id`  | string         | required | —                                                         |
+| `table_name` | string         | required | Allowed values: `"routes"`, `"trips"`, `"trip_segments"`. |
+| `record_id`  | string         | required | —                                                         |
+
+Returned without `select()`: `source_id`, `notice_id`, `table_name`, `record_id`.
+
+### References
+
+| Field       | Target file and field                   | Applies when                     |
+| ----------- | --------------------------------------- | -------------------------------- |
+| `notice_id` | `notices.txt` → `notice_id`             | always                           |
+| `record_id` | `routes.txt` → `route_id`               | `table_name` = `"routes"`        |
+| `record_id` | `trips.txt` → `trip_id`                 | `table_name` = `"trips"`         |
+| `record_id` | `trip_segments.txt` → `trip_segment_id` | `table_name` = `"trip_segments"` |
+
+## notices
+
+Repository: `gtfs.schedule.notices`. Database table: `notices`.
+
+File: `notices.txt` (optional).
+
+Primary key: `notice_id`.
+
+Use plain text for rider notices. Keep messages under 250 characters. To translate a notice, use `notices` as the table, `display_text` as the field, and the notice ID as `record_id` in `translations.txt`.
+
+### Fields
+
+| Field          | Returned value | Presence | Defaults and value rules              |
+| -------------- | -------------- | -------- | ------------------------------------- |
+| `source_id`    | string         | required | Source identity added by node-GTFS.   |
+| `notice_id`    | string         | required | —                                     |
+| `display_text` | string         | required | Supports case-insensitive comparison. |
+
+Returned without `select()`: `source_id`, `notice_id`, `display_text`.
+
 ## pathways
 
 Repository: `gtfs.schedule.pathways`. Database table: `pathways`.
@@ -661,8 +694,6 @@ Primary key: `pathway_id`.
 Returned without `select()`: `source_id`, `pathway_id`, `from_stop_id`, `to_stop_id`, `pathway_mode`, `is_bidirectional`, `length`, `traversal_time`, `stair_count`, `max_slope`, `min_width`, `signposted_as`, `reversed_signposted_as`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field          | Target file and field   | Applies when |
 | -------------- | ----------------------- | ------------ |
@@ -709,8 +740,6 @@ Returned without `select()`: `source_id`, `network_id`, `route_id`.
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field        | Target file and field         | Applies when |
 | ------------ | ----------------------------- | ------------ |
 | `network_id` | `networks.txt` → `network_id` | always       |
@@ -747,8 +776,6 @@ Primary key: `route_id`.
 Returned without `select()`: `source_id`, `route_id`, `agency_id`, `route_short_name`, `route_long_name`, `route_desc`, `route_type`, `route_url`, `route_color`, `route_text_color`, `route_sort_order`, `continuous_pickup`, `continuous_drop_off`, `network_id`, `cemv_support`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field       | Target file and field      | Applies when |
 | ----------- | -------------------------- | ------------ |
@@ -794,8 +821,6 @@ Primary key: `area_id`, `stop_id`.
 Returned without `select()`: `source_id`, `area_id`, `stop_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field     | Target file and field   | Applies when |
 | --------- | ----------------------- | ------------ |
@@ -849,8 +874,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field                      | Target file and field                       | Applies when |
 | -------------------------- | ------------------------------------------- | ------------ |
 | `trip_id`                  | `trips.txt` → `trip_id`                     | always       |
@@ -900,8 +923,6 @@ Returned without `select()`: `source_id`, `stop_id`, `stop_code`, `stop_name`, `
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field            | Target file and field     | Applies when |
 | ---------------- | ------------------------- | ------------ |
 | `parent_station` | `stops.txt` → `stop_id`   | always       |
@@ -944,8 +965,6 @@ These fields require an explicit `select()` and an enabled generated-column sche
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field        | Target file and field               | Applies when |
 | ------------ | ----------------------------------- | ------------ |
 | `service_id` | `calendar.txt` → `service_id`       | always       |
@@ -976,8 +995,6 @@ Primary key: `from_stop_id`, `to_stop_id`, `from_trip_id`, `to_trip_id`, `from_r
 Returned without `select()`: `source_id`, `from_stop_id`, `to_stop_id`, `from_route_id`, `to_route_id`, `from_trip_id`, `to_trip_id`, `transfer_type`, `min_transfer_time`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field           | Target file and field     | Applies when |
 | --------------- | ------------------------- | ------------ |
@@ -1013,8 +1030,6 @@ Returned without `select()`: `source_id`, `table_name`, `field_name`, `language`
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field           | Target file and field                 | Applies when                       |
 | --------------- | ------------------------------------- | ---------------------------------- |
 | `record_id`     | `agency.txt` → `agency_id`            | `table_name` = `"agency"`          |
@@ -1025,6 +1040,7 @@ References are checked within the same source. A match in any applicable target 
 | `record_id`     | `pathways.txt` → `pathway_id`         | `table_name` = `"pathways"`        |
 | `record_id`     | `levels.txt` → `level_id`             | `table_name` = `"levels"`          |
 | `record_id`     | `attributions.txt` → `attribution_id` | `table_name` = `"attributions"`    |
+| `record_id`     | `notices.txt` → `notice_id`           | `table_name` = `"notices"`         |
 | `record_id`     | `calendar.txt` → `service_id`         | `table_name` = `"calendar"`        |
 | `record_id`     | `calendar_dates.txt` → `service_id`   | `table_name` = `"calendar_dates"`  |
 | `record_id`     | `fare_attributes.txt` → `fare_id`     | `table_name` = `"fare_attributes"` |
@@ -1037,6 +1053,40 @@ References are checked within the same source. A match in any applicable target 
 | `record_sub_id` | `routes.txt` → `route_id`             | `table_name` = `"fare_rules"`      |
 | `record_sub_id` | `frequencies.txt` → `start_time`      | `table_name` = `"frequencies"`     |
 | `record_sub_id` | `stops.txt` → `stop_id`               | `table_name` = `"transfers"`       |
+
+## trip_segments
+
+Repository: `gtfs.schedule.tripSegments`. Database table: `trip_segments`.
+
+File: `trip_segments.txt` (optional).
+
+Primary key: `trip_segment_id`.
+
+Both stop sequences must exist on the specified trip. Equal sequences cover a single stop from arrival to departure. Otherwise the segment runs from departure at the first stop through arrival at the last.
+
+### Fields
+
+| Field                | Returned value | Presence | Defaults and value rules            |
+| -------------------- | -------------- | -------- | ----------------------------------- |
+| `source_id`          | string         | required | Source identity added by node-GTFS. |
+| `trip_segment_id`    | string         | required | —                                   |
+| `trip_id`            | string         | required | —                                   |
+| `from_stop_sequence` | number         | required | Minimum: `0`.                       |
+| `to_stop_sequence`   | number         | required | Minimum: `0`.                       |
+
+Returned without `select()`: `source_id`, `trip_segment_id`, `trip_id`, `from_stop_sequence`, `to_stop_sequence`.
+
+### References
+
+| Field                | Target file and field              | Applies when   |
+| -------------------- | ---------------------------------- | -------------- |
+| `trip_id`            | `trips.txt` → `trip_id`            | always         |
+| `from_stop_sequence` | `stop_times.txt` → `stop_sequence` | same `trip_id` |
+| `to_stop_sequence`   | `stop_times.txt` → `stop_sequence` | same `trip_id` |
+
+### Cross-field rules
+
+- `to_stop_sequence` must be at least `from_stop_sequence`.
 
 ## trips
 
@@ -1068,8 +1118,6 @@ Primary key: `trip_id`.
 Returned without `select()`: `source_id`, `route_id`, `service_id`, `trip_id`, `trip_headsign`, `trip_short_name`, `direction_id`, `block_id`, `shape_id`, `wheelchair_accessible`, `bikes_allowed`, `cars_allowed`, `safe_duration_factor`, `safe_duration_offset`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field        | Target file and field               | Applies when |
 | ------------ | ----------------------------------- | ------------ |

@@ -47,6 +47,8 @@ export interface GtfsScheduleRepositories {
   readonly locationGroups: GtfsRepository<'location_groups'>;
   readonly locations: GtfsRepository<'locations'>;
   readonly networks: GtfsRepository<'networks'>;
+  readonly noticeAssignments: GtfsRepository<'notice_assignments'>;
+  readonly notices: GtfsRepository<'notices'>;
   readonly pathways: GtfsRepository<'pathways'>;
   readonly riderCategories: GtfsRepository<'rider_categories'>;
   readonly routeNetworks: GtfsRepository<'route_networks'>;
@@ -58,6 +60,7 @@ export interface GtfsScheduleRepositories {
   readonly timeframes: GtfsRepository<'timeframes'>;
   readonly transfers: GtfsRepository<'transfers'>;
   readonly translations: GtfsRepository<'translations'>;
+  readonly tripSegments: GtfsRepository<'trip_segments'>;
   readonly trips: GtfsRepository<'trips'>;
 }
 
@@ -175,6 +178,11 @@ export const generatedRepositoryDefinitions = [
   },
   { propertyPath: ['schedule', 'locations'], registryKey: 'locations' },
   { propertyPath: ['schedule', 'networks'], registryKey: 'networks' },
+  {
+    propertyPath: ['schedule', 'noticeAssignments'],
+    registryKey: 'noticeAssignments',
+  },
+  { propertyPath: ['schedule', 'notices'], registryKey: 'notices' },
   { propertyPath: ['schedule', 'pathways'], registryKey: 'pathways' },
   {
     propertyPath: ['schedule', 'riderCategories'],
@@ -189,6 +197,7 @@ export const generatedRepositoryDefinitions = [
   { propertyPath: ['schedule', 'timeframes'], registryKey: 'timeframes' },
   { propertyPath: ['schedule', 'transfers'], registryKey: 'transfers' },
   { propertyPath: ['schedule', 'translations'], registryKey: 'translations' },
+  { propertyPath: ['schedule', 'tripSegments'], registryKey: 'tripSegments' },
   { propertyPath: ['schedule', 'trips'], registryKey: 'trips' },
   {
     propertyPath: ['realtime', 'alertEntitySelectors'],

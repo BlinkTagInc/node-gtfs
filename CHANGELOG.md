@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support GTFS Schedule `notices.txt`, `notice_assignments.txt` and `trip_segments.txt`, including translations of rider notices.
+
 ## [5.0.0-beta.3] - 2026-12-14
 
 ### Added

@@ -20,6 +20,8 @@ export { locationGroupStops } from './gtfs-schedule/location-group-stops.ts';
 export { locationGroups } from './gtfs-schedule/location-groups.ts';
 export { locations } from './gtfs-schedule/locations.ts';
 export { networks } from './gtfs-schedule/networks.ts';
+export { noticeAssignments } from './gtfs-schedule/notice-assignments.ts';
+export { notices } from './gtfs-schedule/notices.ts';
 export { pathways } from './gtfs-schedule/pathways.ts';
 export { riderCategories } from './gtfs-schedule/rider-categories.ts';
 export { routeNetworks } from './gtfs-schedule/route-networks.ts';
@@ -31,6 +33,7 @@ export { stops } from './gtfs-schedule/stops.ts';
 export { timeframes } from './gtfs-schedule/timeframes.ts';
 export { transfers } from './gtfs-schedule/transfers.ts';
 export { translations } from './gtfs-schedule/translations.ts';
+export { tripSegments } from './gtfs-schedule/trip-segments.ts';
 export { trips } from './gtfs-schedule/trips.ts';
 
 // gtfs-realtime

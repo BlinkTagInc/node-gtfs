@@ -79,9 +79,23 @@ export function validateDomainFields<Fields extends GtfsDomainFields>(
     for (const [index, reference] of (field.references ?? []).entries()) {
       assertConfigOptionKeys(reference, {
         name: `defineGtfsTable().fields.${fieldName}.references[${index}]`,
-        keys: ['targetFilename', 'targetField', 'when', 'relationship'],
+        keys: [
+          'targetFilename',
+          'targetField',
+          'scopeField',
+          'when',
+          'relationship',
+        ],
         removed: { file: 'targetFilename', field: 'targetField' },
       });
+      if (
+        reference.scopeField !== undefined &&
+        !fieldNames.has(reference.scopeField)
+      ) {
+        throw new Error(
+          `Invalid GTFS table ${tableName}: ${fieldName} reference scope field ${reference.scopeField} is not defined`,
+        );
+      }
       if (reference.when) {
         validateCondition(reference.when, `${fieldName} reference ${index}`);
       }

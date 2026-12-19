@@ -2,7 +2,7 @@
 
 # TIDES field reference
 
-[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Query basics](../queries.md)
+[All guides](../README.md) · [Files, fields, and data types](../data-model.md) · [Identifiers and references](../data-model.md#identifiers-and-references) · [Query basics](../queries.md)
 
 This page lists supported fields and repository results. See [row representations](../data-model.md#row-representations) for source values, database storage, and explicit selection.
 
@@ -45,8 +45,6 @@ Primary key: `device_id`.
 Returned without `select()`: `source_id`, `device_id`, `stop_id`, `vehicle_id`, `train_car_id`, `device_type`, `device_vendor`, `device_model`, `device_location`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field          | Target file and field             | Applies when |
 | -------------- | --------------------------------- | ------------ |
@@ -95,8 +93,6 @@ Primary key: `transaction_id`.
 Returned without `select()`: `source_id`, `transaction_id`, `service_date`, `event_timestamp`, `location_ping_id`, `amount`, `currency_type`, `fare_action`, `trip_id_performed`, `trip_id_scheduled`, `pattern_id`, `trip_stop_sequence`, `scheduled_stop_sequence`, `vehicle_id`, `device_id`, `fare_id`, `stop_id`, `num_riders`, `fare_media_id`, `rider_category`, `fare_product`, `fare_period`, `fare_capped`, `token_id`, `balance`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field               | Target file and field                        | Applies when |
 | ------------------- | -------------------------------------------- | ------------ |
@@ -158,8 +154,6 @@ Returned without `select()`: `source_id`, `passenger_event_id`, `service_date`, 
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field               | Target file and field                        | Applies when |
 | ------------------- | -------------------------------------------- | ------------ |
 | `location_ping_id`  | `vehicle_locations.csv` → `location_ping_id` | always       |
@@ -199,8 +193,6 @@ Primary key: `service_date`, `stop_id`, `time_period_start`, `time_period_end`.
 Returned without `select()`: `source_id`, `service_date`, `stop_id`, `time_period_start`, `time_period_end`, `time_period_category`, `total_entries`, `total_exits`, `number_of_transactions`, `bike_entries`, `bike_exits`, `ramp_entries`, `ramp_exits`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field     | Target file and field   | Applies when |
 | --------- | ----------------------- | ------------ |
@@ -254,8 +246,6 @@ Primary key: `service_date`, `trip_id_performed`, `trip_stop_sequence`.
 Returned without `select()`: `source_id`, `service_date`, `trip_id_performed`, `trip_stop_sequence`, `scheduled_stop_sequence`, `pattern_id`, `vehicle_id`, `dwell`, `stop_id`, `timepoint`, `schedule_arrival_time`, `schedule_departure_time`, `actual_arrival_time`, `actual_departure_time`, `distance`, `boarding_1`, `alighting_1`, `boarding_2`, `alighting_2`, `departure_load`, `door_open`, `door_close`, `door_status`, `ramp_deployed_time`, `ramp_failure`, `kneel_deployed_time`, `lift_deployed_time`, `bike_rack_deployed`, `bike_load`, `revenue`, `number_of_transactions`, `schedule_relationship`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field               | Target file and field                       | Applies when |
 | ------------------- | ------------------------------------------- | ------------ |
@@ -327,8 +317,6 @@ Returned without `select()`: `source_id`, `service_date`, `trip_id_performed`, `
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field                | Target file and field           | Applies when |
 | -------------------- | ------------------------------- | ------------ |
 | `vehicle_id`         | `vehicles.csv` → `vehicle_id`   | always       |
@@ -380,8 +368,6 @@ Returned without `select()`: `source_id`, `location_ping_id`, `service_date`, `e
 
 ### References
 
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
-
 | Field               | Target file and field                       | Applies when |
 | ------------------- | ------------------------------------------- | ------------ |
 | `trip_id_performed` | `trips_performed.csv` → `trip_id_performed` | always       |
@@ -411,8 +397,6 @@ Primary key: `vehicle_id`, `train_car_id`.
 Returned without `select()`: `source_id`, `vehicle_id`, `train_car_id`, `train_car_order`, `operator_id`.
 
 ### References
-
-References are checked within the same source. A match in any applicable target is sufficient; a condition limits which targets apply. These are not database foreign keys.
 
 | Field          | Target file and field             | Applies when |
 | -------------- | --------------------------------- | ------------ |

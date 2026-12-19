@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "scheduleReferenceRevision": "2026-11-26",
+  "scheduleReferenceRevision": "2026-12-17",
   "adapter": "kysely",
   "dialect": "postgres",
   "verification": "sql-compilation",
@@ -38,6 +38,8 @@
         "location_groups",
         "locations",
         "networks",
+        "notice_assignments",
+        "notices",
         "pathways",
         "rider_categories",
         "route_networks",
@@ -49,6 +51,7 @@
         "timeframes",
         "transfers",
         "translations",
+        "trip_segments",
         "trips",
         "alert_entity_selectors",
         "alert_time_ranges",
@@ -188,6 +191,14 @@
           "parameters": []
         },
         {
+          "sql": "create table \"notice_assignments\" (\"source_id\" text collate \"C\" not null, \"notice_id\" text collate \"C\" not null, \"table_name\" text collate \"C\" not null, \"record_id\" text collate \"C\" not null, \"_unknown_fields\" text, constraint \"check_notice_assignments_table_name\" check (\"table_name\" in ('routes', 'trips', 'trip_segments')), constraint \"primary_notice_assignments\" primary key (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))",
+          "parameters": []
+        },
+        {
+          "sql": "create table \"notices\" (\"source_id\" text collate \"C\" not null, \"notice_id\" text collate \"C\" not null, \"display_text\" text collate \"C\" not null, \"_node_gtfs_casefold_display_text\" text collate \"C\", \"_unknown_fields\" text, constraint \"primary_notices\" primary key (\"source_id\", \"notice_id\"))",
+          "parameters": []
+        },
+        {
           "sql": "create table \"pathways\" (\"source_id\" text collate \"C\" not null, \"pathway_id\" text collate \"C\" not null, \"from_stop_id\" text collate \"C\" not null, \"to_stop_id\" text collate \"C\" not null, \"pathway_mode\" integer not null, \"is_bidirectional\" integer not null, \"length\" double precision, \"traversal_time\" integer, \"stair_count\" integer, \"max_slope\" double precision, \"min_width\" double precision, \"signposted_as\" text collate \"C\", \"_node_gtfs_casefold_signposted_as\" text collate \"C\", \"reversed_signposted_as\" text collate \"C\", \"_node_gtfs_casefold_reversed_signposted_as\" text collate \"C\", \"_unknown_fields\" text, constraint \"check_pathways_pathway_mode\" check (\"pathway_mode\" >= 1 and \"pathway_mode\" <= 7), constraint \"check_pathways_is_bidirectional\" check (\"is_bidirectional\" >= 0 and \"is_bidirectional\" <= 1), constraint \"check_pathways_length\" check (\"length\" >= 0), constraint \"check_pathways_traversal_time\" check (\"traversal_time\" >= 1), constraint \"check_pathways_min_width\" check (\"min_width\" >= 0), constraint \"primary_pathways\" primary key (\"source_id\", \"pathway_id\"))",
           "parameters": []
         },
@@ -229,6 +240,10 @@
         },
         {
           "sql": "create table \"translations\" (\"source_id\" text collate \"C\" not null, \"table_name\" text collate \"C\" not null, \"field_name\" text collate \"C\" not null, \"language\" text collate \"C\" not null, \"translation\" text collate \"C\" not null, \"record_id\" text collate \"C\", \"record_sub_id\" text collate \"C\", \"field_value\" text collate \"C\", \"_unknown_fields\" text, \"_node_gtfs_key\" varchar(64) not null, constraint \"check_translations__node_gtfs_key\" check (length(\"_node_gtfs_key\") = 64), constraint \"unique_translations__node_gtfs_key\" unique (\"_node_gtfs_key\"))",
+          "parameters": []
+        },
+        {
+          "sql": "create table \"trip_segments\" (\"source_id\" text collate \"C\" not null, \"trip_segment_id\" text collate \"C\" not null, \"trip_id\" text collate \"C\" not null, \"from_stop_sequence\" integer not null, \"to_stop_sequence\" integer not null, \"_unknown_fields\" text, constraint \"check_trip_segments_from_stop_sequence\" check (\"from_stop_sequence\" >= 0), constraint \"check_trip_segments_to_stop_sequence\" check (\"to_stop_sequence\" >= 0), constraint \"primary_trip_segments\" primary key (\"source_id\", \"trip_segment_id\"))",
           "parameters": []
         },
         {
@@ -476,6 +491,10 @@
           "parameters": []
         },
         {
+          "sql": "create index \"idx_notice_assignments_table_name_record_id\" on \"notice_assignments\" (\"table_name\", \"record_id\")",
+          "parameters": []
+        },
+        {
           "sql": "create index \"idx_pathways_from_stop_id\" on \"pathways\" (\"from_stop_id\")",
           "parameters": []
         },
@@ -549,6 +568,10 @@
         },
         {
           "sql": "create index \"idx_translations_source_id\" on \"translations\" (\"source_id\")",
+          "parameters": []
+        },
+        {
+          "sql": "create index \"idx_trip_segments_trip_id\" on \"trip_segments\" (\"trip_id\")",
           "parameters": []
         },
         {

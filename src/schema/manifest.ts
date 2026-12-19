@@ -14,7 +14,7 @@ import type {
 } from './define-table.ts';
 
 /** GTFS Schedule reference revision used for the standard-table metadata. */
-export const gtfsScheduleReferenceRevision = '2026-11-26';
+export const gtfsScheduleReferenceRevision = '2026-12-17';
 
 export interface GtfsManifestEntry {
   readonly filename: string | null;
@@ -154,6 +154,20 @@ function resolveJoin(
     throw new Error(
       `Invalid GTFS reference ${sourceTable}.${sourceField}: ${reference.targetFilename}.${reference.targetField} is not defined`,
     );
+  }
+
+  if (reference.scopeField !== undefined) {
+    if (
+      target.primaryKey.length !== 2 ||
+      target.primaryKey[0] !== reference.scopeField ||
+      target.primaryKey[1] !== reference.targetField
+    ) {
+      throw new Error(
+        `Invalid composite GTFS reference ${sourceTable}.${sourceField}`,
+      );
+    }
+    // A single-field join would match records outside the scope.
+    return null;
   }
 
   return {

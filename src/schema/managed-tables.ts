@@ -139,6 +139,14 @@ export const networks = toManagedGtfsTable(
   definitions.networks,
   tableStoragePolicies[definitions.networks.tableName],
 );
+export const noticeAssignments = toManagedGtfsTable(
+  definitions.noticeAssignments,
+  tableStoragePolicies[definitions.noticeAssignments.tableName],
+);
+export const notices = toManagedGtfsTable(
+  definitions.notices,
+  tableStoragePolicies[definitions.notices.tableName],
+);
 export const operators = toManagedGtfsTable(
   definitions.operators,
   tableStoragePolicies[definitions.operators.tableName],
@@ -302,6 +310,10 @@ export const tripCapacity = toManagedGtfsTable(
 export const tripModifications = toManagedGtfsTable(
   definitions.tripModifications,
   tableStoragePolicies[definitions.tripModifications.tableName],
+);
+export const tripSegments = toManagedGtfsTable(
+  definitions.tripSegments,
+  tableStoragePolicies[definitions.tripSegments.tableName],
 );
 export const tripUpdateStopTimeUpdates = toManagedGtfsTable(
   definitions.tripUpdateStopTimeUpdates,

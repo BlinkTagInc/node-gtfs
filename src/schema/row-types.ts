@@ -38,6 +38,8 @@ export type LocationGroupStops = GtfsDefaultRow<
 export type LocationGroups = GtfsDefaultRow<typeof tables.locationGroups>;
 export type Locations = GtfsDefaultRow<typeof tables.locations>;
 export type Networks = GtfsDefaultRow<typeof tables.networks>;
+export type NoticeAssignments = GtfsDefaultRow<typeof tables.noticeAssignments>;
+export type Notices = GtfsDefaultRow<typeof tables.notices>;
 export type Pathways = GtfsDefaultRow<typeof tables.pathways>;
 export type RiderCategories = GtfsDefaultRow<typeof tables.riderCategories>;
 export type RouteNetworks = GtfsDefaultRow<typeof tables.routeNetworks>;
@@ -49,6 +51,7 @@ export type Stops = GtfsDefaultRow<typeof tables.stops>;
 export type Timeframes = GtfsDefaultRow<typeof tables.timeframes>;
 export type Transfers = GtfsDefaultRow<typeof tables.transfers>;
 export type Translations = GtfsDefaultRow<typeof tables.translations>;
+export type TripSegments = GtfsDefaultRow<typeof tables.tripSegments>;
 export type Trips = GtfsDefaultRow<typeof tables.trips>;
 
 // GTFS Plus

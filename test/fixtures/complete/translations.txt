@@ -4,3 +4,4 @@ routes,route_long_name,es,Línea Roja,FR1,,
 stop_times,stop_headsign,es,A la Segunda Calle,FT1,1,
 agency,agency_name,fr,Transit Complet,FA1,,
 stops,stop_url,de,https://complete.example.com/de/central,,,https://complete.example.com/central
+notices,display_text,es,Se recomienda reservar para bicicletas.,FN1,,

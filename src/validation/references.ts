@@ -3,6 +3,7 @@ import {
   GtfsValidationNoticeCode,
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
+import { encodeRowPrimaryKey } from './duplicates.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
@@ -35,6 +36,7 @@ export function* iterateGtfsReferenceNotices({
   targetIndex?: (
     filename: string,
     field: string,
+    scopeField?: string,
   ) => { has(value: string): boolean } | undefined;
   referenceSeverity?: (reference: {
     readonly filename: string;
@@ -47,11 +49,15 @@ export function* iterateGtfsReferenceNotices({
   }
 
   const targetValues = new Map<string, ReadonlySet<string> | undefined>();
-  const getTargetValues = (targetFilename: string, targetField: string) => {
+  const getTargetValues = (
+    targetFilename: string,
+    targetField: string,
+    scopeField?: string,
+  ) => {
     if (targetIndex !== undefined) {
-      return targetIndex(targetFilename, targetField);
+      return targetIndex(targetFilename, targetField, scopeField);
     }
-    const key = `${targetFilename}\0${targetField}`;
+    const key = `${targetFilename}\0${targetField}\0${scopeField ?? ''}`;
     if (targetValues.has(key)) {
       return targetValues.get(key);
     }
@@ -63,11 +69,14 @@ export function* iterateGtfsReferenceNotices({
         (column) => column.name === targetField,
       )
     ) {
+      const table = getValidationTable(tablesByFilename, targetFilename);
       values = new Set<string>();
       for (const { row } of source.records) {
         const value = row[targetField];
         if (!isEmptyGtfsValue(value)) {
-          values.add(value);
+          values.add(
+            scopeField === undefined ? value : encodeRowPrimaryKey(row, table),
+          );
         }
       }
     }
@@ -107,11 +116,35 @@ export function* iterateGtfsReferenceNotices({
           const values = getTargetValues(
             reference.targetFilename,
             reference.targetField,
+            reference.scopeField,
           );
           if (values === undefined) {
+            // An assignment can require an otherwise optional file.
+            if (
+              filename === 'notice_assignments.txt' &&
+              tablesByFilename.has(reference.targetFilename) &&
+              !options.excludeFiles?.includes(reference.targetFilename)
+            ) {
+              hasAvailableTarget = true;
+            }
             return false;
           }
           hasAvailableTarget = true;
+          if (reference.scopeField !== undefined) {
+            const scope = row[reference.scopeField];
+            if (isEmptyGtfsValue(scope)) {
+              return false;
+            }
+            return values.has(
+              encodeRowPrimaryKey(
+                {
+                  [reference.scopeField]: scope,
+                  [reference.targetField]: value,
+                },
+                getValidationTable(tablesByFilename, reference.targetFilename),
+              ),
+            );
+          }
           return values.has(value);
         });
         if (!hasAvailableTarget || matchesTarget) {
