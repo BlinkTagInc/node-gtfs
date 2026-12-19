@@ -157,7 +157,7 @@
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "gtfs-realtime-bindings": "3.0.0",
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "lodash-es": "4.18.1",
     "sanitize-filename": "1.6.5",
     "yauzl": "3.4.0",
@@ -173,20 +173,20 @@
     "@types/pg": "8.23.1",
     "@types/pg-cursor": "2.7.2",
     "@types/yauzl": "3.4.0",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "github-slugger": "2.0.0",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
-    "markdown-it": "15.0.3",
-    "mysql2": "3.26.6",
+    "markdown-it": "15.1.1",
+    "mysql2": "3.27.0",
     "oxlint": "1.98.0",
     "pg": "8.23.1",
     "pg-cursor": "2.22.1",
     "prettier": "3.10.3",
     "publint": "^0.3.25",
-    "release-it": "^21.2.0",
-    "tsdown": "0.23.10",
-    "typescript": "7.1.0-beta"
+    "release-it": "^21.3.0",
+    "tsdown": "0.23.11",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=24.22.3"
@@ -240,5 +240,5 @@
     ],
     "*.{json,jsonc,md,yml,yaml}": "prettier --write"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }

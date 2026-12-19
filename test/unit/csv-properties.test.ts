@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { createGtfsCsvParser } from '../../src/schedule/import/csv.ts';
 import { propertyOptions } from '../helpers/property-options.ts';
 
@@ -31,7 +31,7 @@ const headers = ['id', 'stop,name', '__proto__', 'constructor', 'id'];
 
 test('property: CSV quoting preserves values across byte boundaries and duplicate headers', async () => {
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.array(fc.tuple(cell, cell, cell, cell, cell), { maxLength: 6 }),
       fc.constantFrom(',', ';', '|', '💡'),
       fc.constantFrom('"', "'"),

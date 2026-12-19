@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   parseGtfsTime,
   parseGtfsTimeToServiceDaySeconds,
@@ -13,8 +13,8 @@ const duration = fc.oneof(
   fc.constantFrom(0n, 86_400n, maximum - 1n, maximum, maximum + 1n),
 );
 
-test('property: service times preserve exact duration or reject unsafe seconds', () => {
-  fc.assert(
+test('property: service times preserve exact duration or reject unsafe seconds', async () => {
+  await fc.assert(
     fc.property(
       duration,
       fc.integer({ min: 0, max: 5 }),
@@ -47,8 +47,8 @@ test('property: service times preserve exact duration or reject unsafe seconds',
   );
 });
 
-test('property: invalid service-time components cannot be coerced into valid times', () => {
-  fc.assert(
+test('property: invalid service-time components cannot be coerced into valid times', async () => {
+  await fc.assert(
     fc.property(
       fc.nat(1000),
       fc.integer({ min: 60, max: 999 }),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type Database from 'better-sqlite3';
 import type { Kysely } from 'kysely';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { Gtfs } from '../../../src/index.ts';
 import type { GtfsDatabase } from '../../../src/schema/database.ts';
 import { propertyOptions } from '../../helpers/property-options.ts';
@@ -35,7 +35,7 @@ export async function verifyNullableProperties(
   try {
     await gtfs.schema.recreate();
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(row, { maxLength: 12 }),
         description,
         description,

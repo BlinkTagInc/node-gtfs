@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { Gtfs } from '../../../src/index.ts';
 import type { GtfsDatabaseConfig } from '../../../src/types/config.ts';
 import { encodeRealtimeFeed } from '../../helpers/realtime-feed.ts';
@@ -68,7 +68,7 @@ export async function verifyRealtimeProperties<DB>(
   };
   try {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(action, { minLength: 1, maxLength: 8 }),
         async (actions) => {
           await gtfs.schema.recreate();

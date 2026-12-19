@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   digestGtfsCanonicalKey,
   encodeGtfsCanonicalKey,
@@ -29,8 +29,8 @@ const part = fc.oneof(
 );
 const key = fc.array(part, { maxLength: 8 });
 
-test('property: canonical keys preserve tuple and scalar distinctions', () => {
-  fc.assert(
+test('property: canonical keys preserve tuple and scalar distinctions', async () => {
+  await fc.assert(
     fc.property(key, key, (left, right) => {
       // Numeric integers and their BigInt representations denote the same key;
       // null and strings retain their own types. No production encoding is decoded.
@@ -59,8 +59,8 @@ test('property: canonical keys preserve tuple and scalar distinctions', () => {
   );
 });
 
-test('property: key boundaries and numeric tags cannot collide with identifier text', () => {
-  fc.assert(
+test('property: key boundaries and numeric tags cannot collide with identifier text', async () => {
+  await fc.assert(
     fc.property(text, text, fc.integer(), (left, right, number) => {
       assert.notEqual(
         encodeGtfsCanonicalKey([left, right]),
