@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0-beta.4] - 2026-12-18
+
 ### Added
 
 - Support GTFS Schedule `notices.txt`, `notice_assignments.txt` and `trip_segments.txt`, including translations of rider notices.
@@ -1453,7 +1455,8 @@ Or, you use async/await:
       }
     }
 
-[Unreleased]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.3...main
+[Unreleased]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.4...main
+[5.0.0-beta.4]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.3...5.0.0-beta.4
 [5.0.0-beta.3]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.2...5.0.0-beta.3
 [5.0.0-beta.2]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.1...5.0.0-beta.2
 [5.0.0-beta.1]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.0...5.0.0-beta.1
