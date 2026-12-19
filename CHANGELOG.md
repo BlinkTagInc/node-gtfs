@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Updated
 
 - Dependency updates
+- Additional tests
 
 ## [5.0.0-beta.3] - 2026-12-14
 
