@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { Kysely, SqliteDialect } from 'kysely';
+import type { ConformanceDatabase } from './cases/database-types.ts';
 import {
   createSqliteGtfsIndexes,
   createSqliteGtfsTables,
@@ -18,7 +19,9 @@ databaseContract(
 
 test('native SQLite reports the complete schema drift matrix', async () => {
   const sqlite = new Database(':memory:');
-  const db = new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+  const db = new Kysely<ConformanceDatabase>({
+    dialect: new SqliteDialect({ database: sqlite }),
+  });
   try {
     await verifySchemaDriftMatrix(db, 'sqlite', {
       recreate: () => {

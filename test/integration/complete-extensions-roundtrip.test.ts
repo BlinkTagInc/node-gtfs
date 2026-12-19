@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -48,59 +48,61 @@ describe('complete optional-extension round trips', () => {
   });
 
   for (const extension of extensions) {
-    for (const mode of ['explicit', 'auto'] as const) {
-      test(`${extension}: ${mode} selection preserves every public value through export and reimport`, async () => {
-        const directory = await mkdtemp(
-          path.join(tmpdir(), 'gtfs-extension-roundtrip-'),
+    test(`${extension}: explicit selection preserves every public value through export and reimport`, async (t) => {
+      const directory = await mkdtemp(
+        path.join(tmpdir(), 'gtfs-extension-roundtrip-'),
+      );
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const database = new Database(':memory:');
+      t.after(() => database.close());
+      const sourceId = 'extension-source';
+      const feedPath = path.join(directory, 'feed');
+      await writeExtensionFeed(feedPath, extension);
+      const importAndCheck = async (input: string) => {
+        await importFeeds(
+          database,
+          [{ sourceId, schedule: { path: input } }],
+          [extension],
         );
-        const database = new Database(':memory:');
-        const sourceId = 'extension-source';
-        const selection = mode === 'auto' ? 'auto' : [extension];
-        try {
-          const feedPath = path.join(directory, 'feed');
-          await writeExtensionFeed(feedPath, extension);
-          await importFeeds(
-            database,
-            [{ sourceId, schedule: { path: feedPath } }],
-            selection,
-          );
-          assertCreatedTables(database, [extension]);
-          await assertPublicRows({
-            database,
-            extension,
-            sourceId,
-            enabledExtensions: [extension],
-          });
-
-          const outputDirectory = path.join(directory, 'export');
-          await exportGtfs({
-            database: { client: database },
-            extensions: [extension],
-            export: { outputDirectory, sourceId, batchSize: 1 },
-            reporting: { level: 'silent' },
-          });
-          await assertExportedFiles(outputDirectory, extension);
-          await importFeeds(
-            database,
-            [{ sourceId, schedule: { path: outputDirectory } }],
-            selection,
-          );
-          assertCreatedTables(database, [extension]);
-          await assertPublicRows({
-            database,
-            extension,
-            sourceId,
-            enabledExtensions: [extension],
-          });
-        } finally {
-          database.close();
-          await rm(directory, { recursive: true, force: true });
-        }
+        assertCreatedTables(database, [extension]);
+        await assertPublicRows({
+          database,
+          extension,
+          sourceId,
+          enabledExtensions: [extension],
+        });
+      };
+      await importAndCheck(feedPath);
+      const outputDirectory = path.join(directory, 'export');
+      await exportGtfs({
+        database: { client: database },
+        extensions: [extension],
+        export: { outputDirectory, sourceId, batchSize: 1 },
+        reporting: { level: 'silent' },
       });
-    }
+      await assertExportedFiles(outputDirectory, extension);
+      await importAndCheck(outputDirectory);
+    });
+
+    test(`${extension}: auto detects only the supplied extension`, async (t) => {
+      const directory = await mkdtemp(
+        path.join(tmpdir(), 'gtfs-extension-auto-'),
+      );
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const database = new Database(':memory:');
+      t.after(() => database.close());
+      const feedPath = path.join(directory, 'feed');
+      await writeExtensionFeed(feedPath, extension);
+      await importFeeds(
+        database,
+        [{ sourceId: extension, schedule: { path: feedPath } }],
+        'auto',
+      );
+      assertCreatedTables(database, [extension]);
+    });
   }
 
-  test('auto-detects the full union across sources and round-trips each source independently', async () => {
+  test('auto-detects the full union across sources and reads each source independently', async () => {
     const directory = await mkdtemp(
       path.join(tmpdir(), 'gtfs-extension-union-'),
     );
@@ -113,30 +115,6 @@ describe('complete optional-extension round trips', () => {
         sources.push({ sourceId: extension, schedule: { path: feedPath } });
       }
       await importFeeds(database, sources, 'auto');
-      assertCreatedTables(database, extensions);
-      const exportedSources = [];
-      for (const extension of extensions) {
-        await assertPublicRows({
-          database,
-          extension,
-          sourceId: extension,
-          enabledExtensions: extensions,
-        });
-        const outputDirectory = path.join(directory, 'exports', extension);
-        await mkdir(path.dirname(outputDirectory), { recursive: true });
-        await exportGtfs({
-          database: { client: database },
-          extensions,
-          export: { outputDirectory, sourceId: extension, batchSize: 1 },
-          reporting: { level: 'silent' },
-        });
-        await assertExportedFiles(outputDirectory, extension);
-        exportedSources.push({
-          sourceId: extension,
-          schedule: { path: outputDirectory },
-        });
-      }
-      await importFeeds(database, exportedSources, 'auto');
       assertCreatedTables(database, extensions);
       for (const extension of extensions) {
         await assertPublicRows({

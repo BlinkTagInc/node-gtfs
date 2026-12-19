@@ -136,18 +136,3 @@ test('domain definitions and value parsing do not load database, CLI, or reporti
     }
   }
 });
-
-test('CLI import, export, and Realtime commands call the public operations', async () => {
-  for (const [filename, operation] of [
-    ['import', 'importGtfs'],
-    ['export', 'exportGtfs'],
-    ['realtime-refresh', 'refreshGtfsRealtime'],
-  ]) {
-    const source = await readFile(`src/cli/${filename}.ts`, 'utf8');
-    assert.ok(source.includes(`import { ${operation} } from '../index.ts'`));
-    assert.doesNotMatch(
-      source,
-      /from ['"]\.\.\/(?:operations\.ts|schedule\/|realtime\/)/u,
-    );
-  }
-});

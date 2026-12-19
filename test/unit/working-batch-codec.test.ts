@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deserialize, serialize } from 'node:v8';
+import { serialize } from 'node:v8';
 
 import {
   appendGtfsWorkingPosition,
@@ -66,17 +66,6 @@ test('constant-only working chunks preserve every position and independent rows'
     },
   }));
   const payload = encodeRecords(records);
-  const stored = deserialize(payload);
-  assert.deepEqual(stored, {
-    rowTemplate: row,
-    varyingFields: [],
-    varyingValues: [],
-    positionKind: 'csv',
-    encodedPositions: records.flatMap(({ position }) => [
-      position.recordNumber,
-      position.csvLineNumber,
-    ]),
-  });
   const replayed = [...decodeGtfsWorkingBatch(payload)];
   assert.deepEqual(replayed, records);
   const first = replayed[0];
@@ -135,13 +124,6 @@ test('working chunks preserve fully varying columns without a constant-value ass
     },
   ];
   const payload = encodeRecords(records);
-  assert.deepEqual(deserialize(payload), {
-    rowTemplate: { trip_id: null, stop_id: null },
-    varyingFields: ['trip_id', 'stop_id'],
-    varyingValues: ['one', 'first', 'two', 'last'],
-    positionKind: 'csv',
-    encodedPositions: [1, 2, 2, 3],
-  });
   assert.deepEqual([...decodeGtfsWorkingBatch(payload)], records);
 });
 

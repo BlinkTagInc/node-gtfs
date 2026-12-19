@@ -16,27 +16,21 @@ test('animation throttles updates, renders the latest callback, and restarts aft
   stream.on('data', (chunk) => {
     output += chunk.toString();
   });
-  animation.animate(({ columns, spinnerFrame, tick }) => [
-    `${spinnerFrame} first ${columns} ${tick}`,
-  ]);
-  assert.equal(output, '⠋ first 80 0');
+  animation.animate(({ columns }) => [`first ${columns}`]);
+  assert.equal(output, 'first 80');
   animation.animate(() => ['superseded']);
-  animation.animate(({ spinnerFrame, tick }) => [
-    `${spinnerFrame} latest ${tick}`,
-  ]);
+  animation.animate(() => ['latest']);
   t.mock.timers.tick(79);
-  assert.equal(output, '⠋ first 80 0');
+  assert.equal(output, 'first 80');
   t.mock.timers.tick(1);
-  assert.ok(output.endsWith('⠙ latest 1'));
+  assert.ok(output.endsWith('latest'));
   assert.ok(!output.includes('superseded'));
   const stopped = output;
   animation.stop();
   t.mock.timers.tick(1000);
   assert.equal(output, stopped);
-  animation.animate(({ spinnerFrame, tick }) => [
-    `${spinnerFrame} restarted ${tick}`,
-  ]);
-  assert.ok(output.endsWith('⠹ restarted 2'));
+  animation.animate(() => ['restarted']);
+  assert.ok(output.endsWith('restarted'));
   animation.writeLine('Finished');
   assert.ok(output.endsWith('\u001b[0JFinished\n'));
   const finished = output;

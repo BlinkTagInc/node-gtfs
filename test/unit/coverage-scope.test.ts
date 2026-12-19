@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { createCoverageInventory } from '../../scripts/lib/coverage-scope.mjs';
 import { test } from 'node:test';
 
 test('coverage inventory exposes unreported sources and rejects generated or built files', async (t) => {
@@ -22,24 +22,10 @@ test('coverage inventory exposes unreported sources and rejects generated or bui
     await mkdir(path.dirname(destination), { recursive: true });
     await writeFile(destination, '');
   }
-  const inventory = (lcov: string) =>
-    spawnSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `import { createCoverageInventory } from './scripts/lib/coverage-scope.mjs';
-     console.log(JSON.stringify(createCoverageInventory(process.argv[1], process.argv[2])));`,
-        lcov,
-        root,
-      ],
-      { encoding: 'utf8' },
-    );
-  const result = inventory(
+  const report = createCoverageInventory(
     `SF:src/index.ts\nend_of_record\nSF:${path.join(root, 'src/index.ts')}\nend_of_record\n`,
+    root,
   );
-  assert.equal(result.status, 0, result.stderr);
-  const report = JSON.parse(result.stdout);
   assert.deepEqual(report.reportedFiles, ['src/index.ts']);
   assert.deepEqual(report.unreportedFiles, ['src/unloaded.ts']);
   assert.deepEqual(report.excludedFiles, excluded.sort());
@@ -48,9 +34,10 @@ test('coverage inventory exposes unreported sources and rejects generated or bui
     'dist/index.js',
     'test/unit/example.test.ts',
   ]) {
-    const invalid = inventory(`SF:${filename}\nend_of_record\n`);
-    assert.notEqual(invalid.status, 0);
-    assert.match(invalid.stderr, /Unexpected file in source coverage/);
+    assert.throws(
+      () => createCoverageInventory(`SF:${filename}\nend_of_record\n`, root),
+      /Unexpected file in source coverage/,
+    );
   }
-  assert.notEqual(inventory('').status, 0);
+  assert.throws(() => createCoverageInventory('', root), /No source files/);
 });

@@ -10,8 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { resolveGtfsConfig } from '../src/config/resolver.ts';
-import { markdownFiles, parseMarkdown } from './lib/documentation.mjs';
+import {
+  checkConfigExamples,
+  validateConfigExample,
+} from './lib/config-examples.mjs';
+import { markdownFiles } from './lib/documentation.mjs';
 
 const root = process.cwd();
 const reference = readFileSync('docs/reference/configuration.md', 'utf8').split(
@@ -89,47 +92,14 @@ try {
 }
 
 let examples = 0;
-function validate(value, location) {
-  // Partial examples are completed only with required context, never by removing keys.
-  let input = value;
-  if (Object.hasOwn(value, 'feedId')) {
-    input = {
-      extensions: ['gtfs-realtime'],
-      sources: [{ realtime: { feeds: [value] } }],
-    };
-  }
-  if (Object.hasOwn(value, 'path') || Object.hasOwn(value, 'url')) {
-    if (!Object.hasOwn(value, 'feedId')) {
-      input = { sources: [{ schedule: value }] };
-    }
-  } else if (Object.hasOwn(value, 'schedule')) {
-    input = { sources: [value] };
-  }
-  input = { database: { path: './transit.sqlite' }, ...input };
-  try {
-    resolveGtfsConfig(input, {
-      format: 'json',
-      operation: input.extensions === 'auto' ? 'import' : 'instance',
-    });
-  } catch (error) {
-    throw new Error(`${location}: invalid documented configuration`, {
-      cause: error,
-    });
-  }
-  examples += 1;
-}
 for (const filename of ['README.md', ...markdownFiles('docs')]) {
-  for (const block of parseMarkdown(readFileSync(filename, 'utf8'))
-    .codeBlocks) {
-    if (block.language === 'json' && !block.options.includes('legacy')) {
-      validate(JSON.parse(block.code), `${filename}:${block.line}`);
-    }
-  }
+  examples += checkConfigExamples(readFileSync(filename, 'utf8'), filename);
 }
 for (const filename of readdirSync(root).filter((name) =>
   /^config-sample.*\.json$/.test(name),
 )) {
-  validate(JSON.parse(readFileSync(filename, 'utf8')), filename);
+  validateConfigExample(JSON.parse(readFileSync(filename, 'utf8')), filename);
+  examples += 1;
 }
 console.log(
   `Verified ${documented.size} configuration paths and ${examples} JSON configurations.`,

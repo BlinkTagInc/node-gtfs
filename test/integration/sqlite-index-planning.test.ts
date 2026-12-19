@@ -43,34 +43,30 @@ for (const { rows, populated, partial } of [
       assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
       const indexes = database
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE type = 'index' ORDER BY name",
+          `
+        SELECT i.name, i.partial, c.name AS column_name
+        FROM pragma_index_list('index_fixture') AS i
+        JOIN pragma_index_info(i.name) AS c
+        ORDER BY i.name, c.seqno
+      `,
         )
-        .all();
-      assert.deepEqual(indexes, [
-        {
-          name: 'idx_index_fixture_dense_sparse',
-          sql: 'CREATE INDEX "idx_index_fixture_dense_sparse" ON "index_fixture" ("dense", "sparse")',
-        },
-        {
-          name: 'idx_index_fixture_source_id',
-          sql: 'CREATE INDEX "idx_index_fixture_source_id" ON "index_fixture" ("source_id")',
-        },
-        {
-          name: 'idx_index_fixture_sparse',
-          sql:
-            'CREATE INDEX "idx_index_fixture_sparse" ON "index_fixture" ("sparse")' +
-            (partial ? ' WHERE "sparse" IS NOT NULL' : ''),
-        },
-      ]);
+        .raw();
+      const expected = [
+        ['idx_index_fixture_dense_sparse', 0, 'dense'],
+        ['idx_index_fixture_dense_sparse', 0, 'sparse'],
+        ['idx_index_fixture_source_id', 0, 'source_id'],
+        ['idx_index_fixture_sparse', Number(partial), 'sparse'],
+      ];
+      assert.deepEqual(indexes.all(), expected);
+      if (partial) {
+        // SQLite rejects INDEXED BY if the predicate cannot use the partial index.
+        const indexed = database.prepare(
+          'SELECT COUNT(*) FROM index_fixture INDEXED BY idx_index_fixture_sparse WHERE sparse IS NOT NULL',
+        );
+        assert.equal(indexed.pluck().get(), populated);
+      }
       assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-      assert.deepEqual(
-        database
-          .prepare(
-            "SELECT name, sql FROM sqlite_master WHERE type = 'index' ORDER BY name",
-          )
-          .all(),
-        indexes,
-      );
+      assert.deepEqual(indexes.all(), expected);
       assert.equal(JSON.stringify(plan), before);
     } finally {
       database.close();
@@ -112,28 +108,53 @@ describe('SQLite pending index creation', () => {
     database.close();
   });
 
+  function assertDensityScan(columns: string[]) {
+    const scans = statements.filter((statement) =>
+      /\bcount\s*\(/i.test(statement),
+    );
+    assert.equal(scans.length, columns.length ? 1 : 0);
+    if (columns.length) {
+      const counts = [
+        ...scans[0]!.matchAll(/count\s*\(\s*"?([\w*]+)"?\s*\)/gi),
+      ];
+      assert.deepEqual(
+        counts.map((match) => match[1]).sort(),
+        ['*', ...columns].sort(),
+      );
+    }
+  }
+
+  function assertIndexes() {
+    const names = database
+      .prepare(
+        "SELECT name FROM pragma_index_list('index_fixture') ORDER BY name",
+      )
+      .pluck()
+      .all();
+    assert.deepEqual(names, [
+      'idx_index_fixture_dense',
+      'idx_index_fixture_dense_sparse',
+      'idx_index_fixture_source_id',
+      'idx_index_fixture_sparse',
+    ]);
+  }
+
   test('counts rows and all pending single columns in one scan and creates indexes in one transaction', () => {
     assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-    assert.deepEqual(
-      statements.filter((statement) => statement.includes('COUNT(')),
-      [
-        'SELECT COUNT(*) AS rowCount, COUNT("sparse") AS "c0", COUNT("dense") AS "c1", COUNT("source_id") AS "c2" FROM "index_fixture"',
-      ],
+    assertDensityScan(['sparse', 'dense', 'source_id']);
+    const operations = statements.flatMap(
+      (statement) =>
+        statement
+          .match(/^(?:BEGIN|COMMIT|CREATE INDEX|PRAGMA optimize)\b/i)?.[0]
+          .toUpperCase() ?? [],
     );
-    assert.deepEqual(
-      statements.filter((statement) =>
-        /^(BEGIN|COMMIT|CREATE INDEX|PRAGMA optimize)/.test(statement),
-      ),
-      [
-        'BEGIN',
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_sparse" ON "index_fixture" ("sparse");',
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_dense" ON "index_fixture" ("dense");',
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_source_id" ON "index_fixture" ("source_id");',
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_dense_sparse" ON "index_fixture" ("dense", "sparse");',
-        'COMMIT',
-        'PRAGMA optimize',
-      ],
-    );
+    assert.deepEqual(operations, [
+      'BEGIN',
+      ...Array(4).fill('CREATE INDEX'),
+      'COMMIT',
+      'PRAGMA OPTIMIZE',
+    ]);
+    assertIndexes();
   });
 
   test('skips density scans and index creation when reimporting with existing indexes', () => {
@@ -163,23 +184,14 @@ describe('SQLite pending index creation', () => {
     statements.length = 0;
 
     assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-    assert.deepEqual(
-      statements.filter((statement) => /COUNT\(|CREATE INDEX/.test(statement)),
-      [
-        'SELECT COUNT(*) AS rowCount, COUNT("dense") AS "c0" FROM "index_fixture"',
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_dense" ON "index_fixture" ("dense");',
-      ],
-    );
+    assertDensityScan(['dense']);
+    assertIndexes();
 
     database.exec('DROP INDEX idx_index_fixture_dense_sparse');
     statements.length = 0;
     assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-    assert.deepEqual(
-      statements.filter((statement) => /COUNT\(|CREATE INDEX/.test(statement)),
-      [
-        'CREATE INDEX IF NOT EXISTS "idx_index_fixture_dense_sparse" ON "index_fixture" ("dense", "sparse");',
-      ],
-    );
+    assertDensityScan([]);
+    assertIndexes();
   });
 
   test('reports incompatible existing indexes without scanning or replacing them', () => {

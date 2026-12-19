@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import Database from 'better-sqlite3';
 import { Kysely, SqliteDialect } from 'kysely';
+import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { importGtfs } from '../../src/operations.ts';
 import {
   GtfsErrorCode,
@@ -31,7 +32,9 @@ for (const adapter of ['native', 'kysely'] as const) {
     const client =
       adapter === 'native'
         ? sqlite
-        : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+        : new Kysely<GtfsDatabase>({
+            dialect: new SqliteDialect({ database: sqlite }),
+          });
     try {
       await verifyImportResultCounts({ client });
     } finally {
@@ -50,7 +53,9 @@ for (const adapter of ['native', 'kysely'] as const) {
     const client =
       adapter === 'native'
         ? sqlite
-        : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+        : new Kysely<GtfsDatabase>({
+            dialect: new SqliteDialect({ database: sqlite }),
+          });
     t.after(async () => {
       if (client instanceof Kysely) {
         await client.destroy();

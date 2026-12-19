@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { Kysely, SqliteDialect } from 'kysely';
+import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { verifySourceRevisionCoordination } from '../helpers/source-revision.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 import { encodeRealtimeFeed } from '../helpers/realtime-feed.ts';
@@ -28,12 +29,16 @@ for (const adapter of ['native', 'kysely'] as const) {
         const scheduleClient =
           adapter === 'native'
             ? first
-            : new Kysely({ dialect: new SqliteDialect({ database: first }) });
+            : new Kysely<GtfsDatabase>({
+                dialect: new SqliteDialect({ database: first }),
+              });
         const realtimeClient = shared
           ? scheduleClient
           : adapter === 'native'
             ? second
-            : new Kysely({ dialect: new SqliteDialect({ database: second }) });
+            : new Kysely<GtfsDatabase>({
+                dialect: new SqliteDialect({ database: second }),
+              });
         try {
           await verifySourceRevisionCoordination({
             scheduleDatabase: { client: scheduleClient },

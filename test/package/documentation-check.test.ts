@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 
+import { checkConfigExamples } from '../../scripts/lib/config-examples.mjs';
+
 const root = path.resolve(import.meta.dirname, '../..');
 
 async function fixture(t: TestContext) {
@@ -185,7 +187,7 @@ test('published examples retain shared setup, preserve source locations, and exp
   assert.match(invalid.stderr, /README\.md:1: unknown example option/);
 });
 
-test('configuration documentation checks reject misspelled, missing, and invalid options', async (t) => {
+test('configuration reference rejects misspelled and missing options', async (t) => {
   const directory = await fixture(t);
   await mkdir(path.join(directory, 'docs/reference'));
   await symlink(path.join(root, 'src'), path.join(directory, 'src'), 'dir');
@@ -228,20 +230,16 @@ test('configuration documentation checks reject misspelled, missing, and invalid
     missing.stderr,
     /Configuration reference differs from public types/,
   );
+});
 
-  await writeFile(referencePath, reference);
+test('configuration examples reject unknown options and invalid values', () => {
   for (const config of [
     { database: { sqlitePath: './feed.sqlite' } },
     { database: { path: './feed.sqlite' }, export: { batchSize: 0 } },
   ]) {
-    await writeFile(
-      path.join(directory, 'README.md'),
-      '```json\n' + JSON.stringify(config) + '\n```\n',
-    );
-    const invalid = check('check-config-docs.mjs', directory);
-    assert.equal(invalid.status, 1);
-    assert.match(
-      invalid.stderr,
+    const markdown = '```json\n' + JSON.stringify(config) + '\n```\n';
+    assert.throws(
+      () => checkConfigExamples(markdown, 'README.md'),
       /README.md:1: invalid documented configuration/,
     );
   }

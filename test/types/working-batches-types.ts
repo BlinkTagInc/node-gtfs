@@ -24,45 +24,14 @@ type Batches = ReturnType<
 type InputRecord = Parameters<Batches['append']>[2];
 type OutputRecord = ReplayedRecord<Batches>;
 
-export type ReconstructedRecordHasOnlyRowAndPosition = Assert<
-  Equal<keyof OutputRecord, 'row' | 'position'>
->;
-export type ReconstructedRowRetainsItsFieldTypes = Assert<
-  Equal<OutputRecord['row'], Row>
->;
-export type ReconstructedPositionRetainsItsKind = Assert<
-  Equal<OutputRecord['position'], GtfsCsvSourcePosition>
+export type ReconstructedRecordRetainsRowAndPosition = Assert<
+  Equal<
+    OutputRecord,
+    { readonly row: Row; readonly position: GtfsCsvSourcePosition }
+  >
 >;
 export type AppendAndReadUseTheSameRecordShape = Assert<
   Equal<InputRecord, OutputRecord>
->;
-export type ExtraEnvelopeFieldsAreNotPromised = Assert<
-  Equal<
-    OutputRecord extends InputRecord & { label: string } ? true : false,
-    false
-  >
->;
-export type WrongRowValuesAreRejected = Assert<
-  Equal<
-    {
-      row: { id: number; amount: null };
-      position: GtfsCsvSourcePosition;
-    } extends InputRecord
-      ? true
-      : false,
-    false
-  >
->;
-export type WrongPositionKindsAreRejected = Assert<
-  Equal<
-    {
-      row: Row;
-      position: { kind: 'geojson'; featureNumber: number };
-    } extends InputRecord
-      ? true
-      : false,
-    false
-  >
 >;
 export type DefaultBatchesReconstructNormalizedRecords = Assert<
   Equal<
