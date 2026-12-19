@@ -625,14 +625,16 @@ Primary key: `notice_id`, `table_name`, `record_id`.
 
 Include this file whenever you supply `notices.txt`. Set `record_id` to the route, trip, or trip segment ID selected by `table_name`. A route assignment applies to every trip on that route.
 
+As a non-standard extension, node-GTFS also accepts `table_name=stops` with a `stop_id` from `stops.txt` as `record_id`. For example, `gate,stops,north-gate` assigns notice `gate` to stop `north-gate`. See the [stop notice example](../validation.md#stop-wide-notices).
+
 ### Fields
 
-| Field        | Returned value | Presence | Defaults and value rules                                  |
-| ------------ | -------------- | -------- | --------------------------------------------------------- |
-| `source_id`  | string         | required | Source identity added by node-GTFS.                       |
-| `notice_id`  | string         | required | —                                                         |
-| `table_name` | string         | required | Allowed values: `"routes"`, `"trips"`, `"trip_segments"`. |
-| `record_id`  | string         | required | —                                                         |
+| Field        | Returned value | Presence | Defaults and value rules                                             |
+| ------------ | -------------- | -------- | -------------------------------------------------------------------- |
+| `source_id`  | string         | required | Source identity added by node-GTFS.                                  |
+| `notice_id`  | string         | required | —                                                                    |
+| `table_name` | string         | required | Allowed values: `"routes"`, `"trips"`, `"trip_segments"`, `"stops"`. |
+| `record_id`  | string         | required | —                                                                    |
 
 Returned without `select()`: `source_id`, `notice_id`, `table_name`, `record_id`.
 
@@ -644,6 +646,7 @@ Returned without `select()`: `source_id`, `notice_id`, `table_name`, `record_id`
 | `record_id` | `routes.txt` → `route_id`               | `table_name` = `"routes"`        |
 | `record_id` | `trips.txt` → `trip_id`                 | `table_name` = `"trips"`         |
 | `record_id` | `trip_segments.txt` → `trip_segment_id` | `table_name` = `"trip_segments"` |
+| `record_id` | `stops.txt` → `stop_id`                 | `table_name` = `"stops"`         |
 
 ## notices
 

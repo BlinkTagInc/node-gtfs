@@ -1,10 +1,12 @@
 import { defineGtfsDomainTable } from '../../domain-table.ts';
 
-const tableNames = ['routes', 'trips', 'trip_segments'] as const;
+// Stop-wide assignments are a node-GTFS extension to GTFS Schedule.
+const tableNames = ['routes', 'trips', 'trip_segments', 'stops'] as const;
 const targets = {
   routes: 'route_id',
   trips: 'trip_id',
   trip_segments: 'trip_segment_id',
+  stops: 'stop_id',
 } as const;
 
 export const noticeAssignments = defineGtfsDomainTable({

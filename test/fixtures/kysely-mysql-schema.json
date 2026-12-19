@@ -191,7 +191,7 @@
           "parameters": []
         },
         {
-          "sql": "create table `notice_assignments` (`source_id` text collate utf8mb4_0900_bin not null, `notice_id` text collate utf8mb4_0900_bin not null, `table_name` text collate utf8mb4_0900_bin not null, `record_id` text collate utf8mb4_0900_bin not null, `_unknown_fields` text, `_node_gtfs_storage_key` varchar(64), constraint `check_notice_assignments_table_name` check (`table_name` in ('routes', 'trips', 'trip_segments')), constraint `unique_notice_assignments_storage_key` unique (`_node_gtfs_storage_key`))",
+          "sql": "create table `notice_assignments` (`source_id` text collate utf8mb4_0900_bin not null, `notice_id` text collate utf8mb4_0900_bin not null, `table_name` text collate utf8mb4_0900_bin not null, `record_id` text collate utf8mb4_0900_bin not null, `_unknown_fields` text, `_node_gtfs_storage_key` varchar(64), constraint `check_notice_assignments_table_name` check (`table_name` in ('routes', 'trips', 'trip_segments', 'stops')), constraint `unique_notice_assignments_storage_key` unique (`_node_gtfs_storage_key`))",
           "parameters": []
         },
         {

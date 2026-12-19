@@ -384,7 +384,7 @@
       "type": "table",
       "name": "notice_assignments",
       "tableName": "notice_assignments",
-      "sql": "CREATE TABLE \"notice_assignments\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"notice_id\" text NOT NULL COLLATE BINARY, \"table_name\" text CHECK(\"table_name\" IN ('routes', 'trips', 'trip_segments')) NOT NULL COLLATE BINARY, \"record_id\" text NOT NULL COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))"
+      "sql": "CREATE TABLE \"notice_assignments\" (\"source_id\" TEXT NOT NULL COLLATE BINARY, \"notice_id\" text NOT NULL COLLATE BINARY, \"table_name\" text CHECK(\"table_name\" IN ('routes', 'trips', 'trip_segments', 'stops')) NOT NULL COLLATE BINARY, \"record_id\" text NOT NULL COLLATE BINARY, \"_unknown_fields\" JSON, PRIMARY KEY (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))"
     },
     {
       "type": "table",

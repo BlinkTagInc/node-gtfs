@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Allow stop-wide rider notices with `table_name=stops` and `record_id=stop_id` in `notice_assignments.txt` as a non-standard extension.
+
 ## [5.0.0-beta.4] - 2026-12-18
 
 ### Added

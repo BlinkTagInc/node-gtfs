@@ -121,6 +121,8 @@ function renderTable(table) {
     lines.push(
       'Include this file whenever you supply `notices.txt`. Set `record_id` to the route, trip, or trip segment ID selected by `table_name`. A route assignment applies to every trip on that route.',
       '',
+      'As a non-standard extension, node-GTFS also accepts `table_name=stops` with a `stop_id` from `stops.txt` as `record_id`. For example, `gate,stops,north-gate` assigns notice `gate` to stop `north-gate`. See the [stop notice example](../validation.md#stop-wide-notices).',
+      '',
     );
   }
   if (table.filename === 'trip_segments.txt') {

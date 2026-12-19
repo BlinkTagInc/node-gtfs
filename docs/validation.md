@@ -141,6 +141,31 @@ from its code alone. Strict mode rejects error notices, while warnings permit
 the import. References to unavailable or deliberately excluded target files are
 left to file-level checks.
 
+### Stop-wide notices
+
+To assign a rider notice to a stop across trips and routes, use the non-standard
+`stops` target. For example, if `stops.txt` contains `stop_id=north-gate`, add
+these two files.
+
+**`notices.txt`**
+
+```csv
+notice_id,display_text
+gate,Use the entrance on Pine Street.
+```
+
+**`notice_assignments.txt`**
+
+```csv
+notice_id,table_name,record_id
+gate,stops,north-gate
+```
+
+Strict validation checks `record_id` against `stops.stop_id`. Other GTFS tools
+may reject this extension. For standard GTFS, assign the notice to a
+`trip_segments` record with equal start and end sequences for each affected
+visit.
+
 ## Static GTFS feed validation versus database validation
 
 When enabled, static GTFS feed validation happens during import. `gtfs.schema.validate()` checks the

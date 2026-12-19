@@ -191,7 +191,7 @@
           "parameters": []
         },
         {
-          "sql": "create table \"notice_assignments\" (\"source_id\" text collate \"C\" not null, \"notice_id\" text collate \"C\" not null, \"table_name\" text collate \"C\" not null, \"record_id\" text collate \"C\" not null, \"_unknown_fields\" text, constraint \"check_notice_assignments_table_name\" check (\"table_name\" in ('routes', 'trips', 'trip_segments')), constraint \"primary_notice_assignments\" primary key (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))",
+          "sql": "create table \"notice_assignments\" (\"source_id\" text collate \"C\" not null, \"notice_id\" text collate \"C\" not null, \"table_name\" text collate \"C\" not null, \"record_id\" text collate \"C\" not null, \"_unknown_fields\" text, constraint \"check_notice_assignments_table_name\" check (\"table_name\" in ('routes', 'trips', 'trip_segments', 'stops')), constraint \"primary_notice_assignments\" primary key (\"source_id\", \"notice_id\", \"table_name\", \"record_id\"))",
           "parameters": []
         },
         {

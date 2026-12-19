@@ -9,12 +9,14 @@ import { stageGtfsSource } from '../../src/schedule/import/process-source.ts';
 import { compiledTableRegistry as tables } from '../../src/schema/table-registry.ts';
 
 const feed = {
+  'stops.txt':
+    'stop_id,stop_name,stop_lat,stop_lon\nplatform,North Gate,37,-122',
   'routes.txt': 'route_id,route_type\nr,3',
   'trips.txt': 'route_id,service_id,trip_id\nr,s,a\nr,s,b',
   'stop_times.txt': 'trip_id,stop_sequence\na,00\na,5\nb,9',
   'notices.txt': 'notice_id,display_text\nn,Bike reservations recommended.',
   'notice_assignments.txt':
-    'notice_id,table_name,record_id\nn,routes,r\nn,trips,b\nn,trip_segments,x\nn,trip_segments,y',
+    'notice_id,table_name,record_id\nn,routes,r\nn,trips,b\nn,trip_segments,x\nn,trip_segments,y\nn,stops,platform',
   'trip_segments.txt':
     'trip_segment_id,trip_id,from_stop_sequence,to_stop_sequence\nx,a,0,05\ny,b,9,9',
   'translations.txt':
@@ -37,6 +39,7 @@ async function validate(
     directory,
     sourceId: 'riders',
     tables: [
+      tables.stops,
       tables.routes,
       tables.trips,
       tables.stopTimes,
@@ -91,7 +94,7 @@ test('checks both segment endpoints within the specified trip and rejects revers
 test('checks notice IDs, target types and record IDs against the selected table', async (t) => {
   const result = await validate(t, {
     'notice_assignments.txt':
-      'notice_id,table_name,record_id\nmissing,trips,a\nn,stops,r\nn,routes,a\nn,trips,r\nn,trip_segments,b',
+      'notice_id,table_name,record_id\nmissing,trips,a\nn,unknown,r\nn,stops,r\nn,routes,a\nn,trips,r\nn,trip_segments,b',
     'translations.txt': feed['translations.txt'].replace(/,n$/, ',missing'),
   });
   assert.equal(result.shouldReject, true);
@@ -104,6 +107,7 @@ test('checks notice IDs, target types and record IDs against the selected table'
     [
       [Code.INVALID_VALUE, 'table_name', undefined],
       [Code.REFERENCE_NOT_FOUND, 'notice_id', 'notices.txt'],
+      [Code.REFERENCE_NOT_FOUND, 'record_id', 'stops.txt'],
       [Code.REFERENCE_NOT_FOUND, 'record_id', 'routes.txt'],
       [Code.REFERENCE_NOT_FOUND, 'record_id', 'trips.txt'],
       [Code.REFERENCE_NOT_FOUND, 'record_id', 'trip_segments.txt'],
