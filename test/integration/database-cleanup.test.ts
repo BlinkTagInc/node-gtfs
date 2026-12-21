@@ -1,10 +1,12 @@
+import { realpathSync } from 'node:fs';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 import {
   Gtfs,
   GtfsError,
@@ -24,7 +26,7 @@ function recoveryError(error: unknown) {
 
 for (const borrowed of [false, true]) {
   test(`native SQLite: failed ${borrowed ? 'savepoint' : 'transaction'} rollback stops source continuation`, async (t) => {
-    const native = new Database(':memory:');
+    const native = new DatabaseSync(':memory:');
     const gtfs = new Gtfs({
       database: { client: native },
       reporting: { level: 'silent' },
@@ -76,7 +78,7 @@ for (const borrowed of [false, true]) {
       },
     );
     assert.equal(inserts, 1);
-    assert.equal(native.inTransaction, true);
+    assert.equal(native.isTransaction, true);
     t.mock.restoreAll();
     native.exec('ROLLBACK');
     assert.deepEqual(native.prepare('SELECT * FROM agency').all(), []);
@@ -86,14 +88,14 @@ for (const borrowed of [false, true]) {
 for (const primary of [new Error('configuration failed'), undefined]) {
   test(`failed SQLite setup retains the ${primary === undefined ? 'undefined rejection' : 'open error'} when closing also fails`, (t) => {
     const cleanup = new Error('close failed');
-    const close = Database.prototype.close;
-    t.mock.method(Database.prototype, 'pragma', () => {
+    const close = DatabaseSync.prototype.close;
+    t.mock.method(DatabaseSync.prototype, 'exec', () => {
       throw primary;
     });
     t.mock.method(
-      Database.prototype,
+      DatabaseSync.prototype,
       'close',
-      function (this: Database.Database) {
+      function (this: DatabaseSync) {
         close.call(this);
         throw cleanup;
       },
@@ -117,29 +119,21 @@ for (const primary of [new Error('configuration failed'), undefined]) {
 for (const adapter of ['native', 'kysely'] as const) {
   for (const failAnalysis of [false, true]) {
     test(`${adapter}: statistics restoration failure retains ${failAnalysis ? 'both failures' : 'the cleanup failure'}`, async (t) => {
-      const native = new Database(':memory:');
+      const native = new DatabaseSync(':memory:');
       const db = new Kysely({
-        dialect: new SqliteDialect({ database: native }),
+        dialect: createSqliteDialect(native),
       });
       t.after(() => db.destroy());
       native.exec('CREATE TABLE trips (id INTEGER)');
-      native.pragma('analysis_limit = 19');
+      native.exec('PRAGMA analysis_limit = 19');
       const primary = new Error('analysis failed');
       const cleanup = new Error('restore failed');
-      const pragma = native.pragma.bind(native);
       const prepare = native.prepare.bind(native);
       const exec = native.exec.bind(native);
-      t.mock.method(
-        native,
-        'pragma',
-        (statement: string, options?: Database.PragmaOptions) => {
-          if (statement === 'analysis_limit = 19') {
-            throw cleanup;
-          }
-          return pragma(statement, options);
-        },
-      );
       t.mock.method(native, 'exec', (statement: string) => {
+        if (statement === 'PRAGMA analysis_limit = 19') {
+          throw cleanup;
+        }
         if (failAnalysis && statement.startsWith('ANALYZE')) {
           throw primary;
         }
@@ -174,34 +168,36 @@ for (const adapter of ['native', 'kysely'] as const) {
         },
       );
       t.mock.restoreAll();
-      assert.equal(native.open, true);
-      assert.equal(native.pragma('analysis_limit', { simple: true }), 0);
-      native.pragma('analysis_limit = 19');
+      assert.equal(native.isOpen, true);
+      assert.equal(
+        native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+        0,
+      );
+      native.exec('PRAGMA analysis_limit = 19');
       await refreshKyselySqliteTripStatistics(db);
-      assert.equal(native.pragma('analysis_limit', { simple: true }), 19);
+      assert.equal(
+        native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+        19,
+      );
     });
   }
 }
 
 test('unsafe durability setup preserves the original failure when restoration also fails', (t) => {
-  const native = new Database(':memory:');
+  const native = new DatabaseSync(':memory:');
   t.after(() => native.close());
   const primary = new Error('disable journal failed');
   const cleanup = new Error('restore journal failed');
-  const pragma = native.pragma.bind(native);
-  t.mock.method(
-    native,
-    'pragma',
-    (statement: string, options?: Database.PragmaOptions) => {
-      if (statement === 'journal_mode = OFF') {
-        throw primary;
-      }
-      if (statement === 'journal_mode = memory') {
-        throw cleanup;
-      }
-      return pragma(statement, options);
-    },
-  );
+  const exec = native.exec.bind(native);
+  t.mock.method(native, 'exec', (statement: string) => {
+    if (statement === 'PRAGMA journal_mode = OFF') {
+      throw primary;
+    }
+    if (statement === 'PRAGMA journal_mode = memory') {
+      throw cleanup;
+    }
+    return exec(statement);
+  });
   assert.throws(
     () => beginUnsafeBulkSqlite(native),
     (error) => {
@@ -230,13 +226,13 @@ for (const failWrite of [false, true]) {
     const primary = new Error('write failed');
     const cleanup = new Error('restore journal failed');
     let writing = false;
-    const prepare = Database.prototype.prepare;
+    const prepare = DatabaseSync.prototype.prepare;
     t.mock.method(
-      Database.prototype,
+      DatabaseSync.prototype,
       'prepare',
-      function (this: Database.Database, statement: string) {
+      function (this: DatabaseSync, statement: string) {
         if (
-          this.name === filename &&
+          this.location() === realpathSync(filename) &&
           /^insert into "routes"/i.test(statement)
         ) {
           writing = true;
@@ -247,23 +243,19 @@ for (const failWrite of [false, true]) {
         return prepare.call(this, statement);
       },
     );
-    const pragma = Database.prototype.pragma;
+    const exec = DatabaseSync.prototype.exec;
     t.mock.method(
-      Database.prototype,
-      'pragma',
-      function (
-        this: Database.Database,
-        statement: string,
-        options?: Database.PragmaOptions,
-      ) {
+      DatabaseSync.prototype,
+      'exec',
+      function (this: DatabaseSync, statement: string) {
         if (
-          this.name === filename &&
+          this.location() === realpathSync(filename) &&
           writing &&
-          statement === 'journal_mode = wal'
+          statement === 'PRAGMA journal_mode = wal'
         ) {
           throw cleanup;
         }
-        return pragma.call(this, statement, options);
+        return exec.call(this, statement);
       },
     );
     await assert.rejects(gtfs.import(), (error) => {
@@ -288,17 +280,13 @@ for (const failWrite of [false, true]) {
 
 test('one-shot import preserves the source error when owned connection shutdown also fails', async (t) => {
   const cleanup = new Error('close failed');
-  const close = Database.prototype.close;
+  const close = DatabaseSync.prototype.close;
   let closed = 0;
-  t.mock.method(
-    Database.prototype,
-    'close',
-    function (this: Database.Database) {
-      close.call(this);
-      closed += 1;
-      throw cleanup;
-    },
-  );
+  t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+    close.call(this);
+    closed += 1;
+    throw cleanup;
+  });
   await assert.rejects(
     importGtfs({
       database: { path: ':memory:' },

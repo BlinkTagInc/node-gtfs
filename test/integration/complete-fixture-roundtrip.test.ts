@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { exportGtfs, importGtfs } from '../../src/index.ts';
 import { gtfsManifest } from '../../src/schema/index.ts';
@@ -18,7 +18,7 @@ const scheduleTables = Object.entries(gtfsManifest).filter(
 
 /** Reads every row of a table, ordered so snapshots compare deterministically. */
 function snapshotTable(
-  db: Database.Database,
+  db: DatabaseSync,
   tableName: string,
   columns: string[],
 ): unknown[] {
@@ -28,7 +28,7 @@ function snapshotTable(
     .all() as unknown[];
 }
 
-function snapshotAll(db: Database.Database): Record<string, unknown[]> {
+function snapshotAll(db: DatabaseSync): Record<string, unknown[]> {
   const snapshot: Record<string, unknown[]> = {};
   for (const [tableName, definition] of scheduleTables) {
     snapshot[tableName] = snapshotTable(
@@ -56,10 +56,10 @@ describe('complete fixture:', () => {
   const outputDirectory = path.join(temporaryDir, 'export');
   let original: Record<string, unknown[]>;
   let reimported: Record<string, unknown[]>;
-  let sqlite: Database.Database;
+  let sqlite: DatabaseSync;
 
   before(async () => {
-    sqlite = new Database(':memory:');
+    sqlite = new DatabaseSync(':memory:');
     const database = { client: sqlite };
     await importGtfs({ ...config, database });
     original = snapshotAll(sqlite);

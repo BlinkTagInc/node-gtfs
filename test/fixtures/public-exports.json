@@ -19,10 +19,8 @@
   "sqlite": [
     "GTFS_SCHEMA_MODES",
     "SQLITE_DURABILITY_MODES",
-    "closeSqliteDatabase",
     "createSqliteGtfsIndexes",
     "createSqliteGtfsTables",
-    "deleteSqliteDatabase",
     "inspectSqliteGtfsSchema",
     "openSqliteDatabase"
   ],

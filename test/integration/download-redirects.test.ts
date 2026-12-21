@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
 import { startTestHttpServer } from '../helpers/http-server.ts';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import {
   importGtfs,
@@ -23,7 +23,7 @@ for (const kind of ['schedule', 'realtime'] as const) {
       `${kind} scopes headers across real redirect servers: ${outcome}`,
       { timeout: 10_000 },
       async (t) => {
-        const database = new Database(':memory:');
+        const database = new DatabaseSync(':memory:');
         t.after(() => database.close());
         const fixture = 'test/fixtures/complete';
         const payload =
@@ -136,7 +136,10 @@ for (const kind of ['schedule', 'realtime'] as const) {
             );
           } else {
             assert.deepEqual(
-              database.prepare('SELECT entity_id FROM alerts').all(),
+              database
+                .prepare('SELECT entity_id FROM alerts')
+                .all()
+                .map((row) => ({ ...row })),
               [{ entity_id: 'redirected-alert' }],
             );
             assert.equal(
@@ -168,7 +171,10 @@ for (const kind of ['schedule', 'realtime'] as const) {
           });
           const table = kind === 'schedule' ? 'agency' : 'realtime_snapshots';
           assert.deepEqual(
-            database.prepare(`SELECT * FROM ${table}`).all(),
+            database
+              .prepare(`SELECT * FROM ${table}`)
+              .all()
+              .map((row) => ({ ...row })),
             [],
           );
           assert.ok(

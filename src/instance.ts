@@ -14,7 +14,6 @@ import {
   resolveInstanceExportOptions,
 } from './config/operation-options.ts';
 import { isPlainObject } from './config/options.ts';
-import type Database from 'better-sqlite3';
 import type { Kysely } from 'kysely';
 
 import type { GtfsDatabase } from './schema/database.ts';
@@ -84,6 +83,7 @@ import {
   initializeGtfsConnection,
   closeOwnedGtfsConnection,
   type GtfsConnectionOwnership,
+  type InitializedGtfsConnection,
 } from './database/connection.ts';
 import { withDatabaseCleanup } from './database/cleanup.ts';
 import { executeGtfsSchemaPlan } from './database/schema-executor.ts';
@@ -288,10 +288,8 @@ class GtfsInstance<DB = GtfsDatabase> {
   readonly geojson: GtfsGeoJSON;
   readonly query: GtfsDomainQueries;
 
-  readonly #database: Kysely<DB>;
-  readonly #sqlite: Database.Database | null;
+  readonly #connection: InitializedGtfsConnection<DB>;
   readonly #resolvedConfig: ResolvedGtfsInstanceConfig<DB>;
-  readonly #databaseDescription: string;
   readonly #managedTables: readonly CompiledGtfsTable[];
   readonly #managedTableNames: readonly string[];
   readonly #parallelReads: boolean;
@@ -305,13 +303,11 @@ class GtfsInstance<DB = GtfsDatabase> {
     const resolved = resolveGtfsInstanceConfig<DB>(options);
     const connection = initializeGtfsConnection(resolved.database);
     this.#resolvedConfig = resolved;
-    this.#database = connection.database;
+    this.#connection = connection;
     this.#parallelReads =
-      resolved.database.dialect !== 'sqlite' && !this.#database.isTransaction;
-    this.#sqlite = connection.sqlite;
-    this.#databaseDescription = connection.databaseDescription;
+      connection.dialect !== 'sqlite' && !connection.database.isTransaction;
     this.database = Object.freeze({
-      dialect: resolved.database.dialect,
+      dialect: connection.dialect,
       ownership: connection.ownership,
       withKysely: <Result>(options: GtfsWithKyselyOptions<DB, Result>) =>
         this.#withKysely(options),
@@ -373,13 +369,7 @@ class GtfsInstance<DB = GtfsDatabase> {
           this.sourceIds,
           args,
         ),
-      (resolved) =>
-        importGtfsOnConnection(
-          resolved,
-          this.#sqlite === null
-            ? { database: this.#database }
-            : { sqlite: this.#sqlite },
-        ),
+      (resolved) => importGtfsOnConnection(resolved, this.#connection),
     );
   }
 
@@ -393,13 +383,7 @@ class GtfsInstance<DB = GtfsDatabase> {
           this.sourceIds,
           args,
         ),
-      (resolved) =>
-        exportGtfsOnConnection({
-          resolved,
-          database: this.#database,
-          ...(this.#sqlite === null ? {} : { sqlite: this.#sqlite }),
-          databaseDescription: this.#databaseDescription,
-        }),
+      (resolved) => exportGtfsOnConnection(resolved, this.#connection),
     );
   }
 
@@ -450,13 +434,13 @@ class GtfsInstance<DB = GtfsDatabase> {
         ),
       );
     }
-    return this.#enqueue(() => options.callback(this.#database));
+    return this.#enqueue(() => options.callback(this.#connection.database));
   }
 
   #readDatabase<Result>(
     callback: (database: Kysely<DB>) => Result | Promise<Result>,
   ): Promise<Result> {
-    return this.#enqueue(() => callback(this.#database), 'read');
+    return this.#enqueue(() => callback(this.#connection.database), 'read');
   }
 
   #applySchema(
@@ -475,14 +459,13 @@ class GtfsInstance<DB = GtfsDatabase> {
           mode,
           reporting: this.#resolvedConfig.reporting,
           sourceIds: this.sourceIds,
-          databaseDescription: this.#databaseDescription,
+          databaseDescription: this.#connection.databaseDescription,
           managedTableNames: this.#managedTableNames,
         });
-        const inspection = await executeGtfsSchemaPlan({
-          database: this.#database,
-          sqlite: this.#sqlite,
+        const inspection = await executeGtfsSchemaPlan(
+          this.#connection,
           storagePlan,
-        });
+        );
         return completeSchemaValidationReporting({
           inspection,
           reporting: this.#resolvedConfig.reporting,
@@ -499,7 +482,7 @@ class GtfsInstance<DB = GtfsDatabase> {
     return this.#enqueue(() => {
       assertInstanceRealtimeCleanupOptions(options);
       return cleanupGtfsRealtime({
-        database: this.#database,
+        database: this.#connection.database,
         ...options,
         reporting: this.#resolvedConfig.reporting,
         ...(this.sourceIds === null ? {} : { sourceIds: this.sourceIds }),
@@ -519,11 +502,7 @@ class GtfsInstance<DB = GtfsDatabase> {
       (resolved) =>
         refreshGtfsRealtimeOnConnection({
           resolved,
-          connection:
-            this.#sqlite === null
-              ? { database: this.#database }
-              : { sqlite: this.#sqlite },
-          databaseDescription: this.#databaseDescription,
+          connection: this.#connection,
         }),
     );
   }
@@ -552,11 +531,7 @@ class GtfsInstance<DB = GtfsDatabase> {
           },
           async () => {
             await this.#operationTail;
-            await closeOwnedGtfsConnection({
-              database: this.#database,
-              sqlite: this.#sqlite,
-              ownership: this.database.ownership,
-            });
+            await closeOwnedGtfsConnection(this.#connection);
           },
         ),
       )
@@ -635,7 +610,7 @@ class GtfsInstance<DB = GtfsDatabase> {
         if (this.#state !== 'active') {
           throw closedInstanceError();
         }
-        yield* callback(this.#database);
+        yield* callback(this.#connection.database);
       } finally {
         released.complete();
         await operation;

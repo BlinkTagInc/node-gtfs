@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 
 import { createSqliteGtfsRealtimeWriter } from '../../src/database/sqlite/realtime-writer.ts';
@@ -15,7 +15,7 @@ import type {
 } from '../../src/realtime/writer.ts';
 import { createSqliteGtfsTables } from '../../src/database/sqlite/schema-writer.ts';
 import { refreshGtfsRealtime } from '../../src/index.ts';
-import { closeSqliteDatabase, openSqliteDatabase } from '../../src/sqlite.ts';
+import { openSqliteDatabase } from '../../src/sqlite.ts';
 
 let snapshotOrdinal = 0;
 
@@ -66,7 +66,7 @@ async function applyCurrentEntities(
   }
 }
 
-function createLegacyVehiclePositionsTable(db: Database.Database): void {
+function createLegacyVehiclePositionsTable(db: DatabaseSync): void {
   db.exec(`
     DROP TABLE IF EXISTS vehicle_positions;
     CREATE TABLE vehicle_positions (
@@ -96,7 +96,7 @@ function createLegacyVehiclePositionsTable(db: Database.Database): void {
 }
 
 test('realtime replacement and child cleanup stay inside a source', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   const entity = (value: Record<string, unknown>) =>
     value as unknown as RawRealtimeEntity;
   const context = (sourceId: string) => ({
@@ -173,7 +173,8 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
            WHERE source_id = 'a'
            ORDER BY stop_time_update_ordinal`,
         )
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [
         {
           trip_update_id: 'Raw Trip/01',
@@ -226,7 +227,8 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
         .prepare(
           'SELECT source_id, entity_id, vehicle_label FROM vehicle_positions ORDER BY source_id',
         )
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [
         { source_id: 'a', entity_id: 'shared', vehicle_label: 'A2' },
         { source_id: 'b', entity_id: 'shared', vehicle_label: 'B' },
@@ -239,7 +241,8 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
            FROM alert_entity_selectors
            ORDER BY source_id, selector_ordinal`,
         )
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [
         {
           source_id: 'a',
@@ -268,7 +271,8 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
            FROM trip_updates
            WHERE source_id = 'a'`,
         )
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [
         {
           source_id: 'a',
@@ -280,11 +284,10 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
     assert.equal(
       db
         .prepare(
-          `SELECT COUNT(*) FROM trip_update_stop_time_updates
+          `SELECT COUNT(*) AS total FROM trip_update_stop_time_updates
            WHERE source_id = 'a' AND trip_update_id = 'Raw Trip/01'`,
         )
-        .pluck()
-        .get(),
+        .get()?.total,
       0,
     );
   } finally {
@@ -293,7 +296,7 @@ test('realtime replacement and child cleanup stay inside a source', async () => 
 });
 
 test('reused realtime bindings preserve nulls, zeroes, and Unicode text', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     createSqliteGtfsTables({ database: db, extensions: ['gtfs-realtime'] });
     const writer = createSqliteGtfsRealtimeWriter(db);
@@ -321,31 +324,41 @@ test('reused realtime bindings preserve nulls, zeroes, and Unicode text', async 
              latitude, longitude, speed, created_at_unix_seconds
       FROM vehicle_positions
     `);
-    assert.deepEqual(read.get(), {
-      vehicle_label: 'Straße',
-      latitude: 1,
-      longitude: 2,
-      speed: 3,
-      created_at_unix_seconds: 0,
-    });
+    assert.deepEqual(
+      { ...read.get() },
+      {
+        vehicle_label: 'Straße',
+        latitude: 1,
+        longitude: 2,
+        speed: 3,
+        created_at_unix_seconds: 0,
+      },
+    );
     await writeVehicle({ position: { latitude: 0, longitude: 0 } });
-    assert.deepEqual(read.get(), {
-      vehicle_label: null,
-      latitude: 0,
-      longitude: 0,
-      speed: null,
-      created_at_unix_seconds: 0,
-    });
+    assert.deepEqual(
+      { ...read.get() },
+      {
+        vehicle_label: null,
+        latitude: 0,
+        longitude: 0,
+        speed: null,
+        created_at_unix_seconds: 0,
+      },
+    );
     await writeVehicle({ vehicle: { label: 'ÉCOLE' } });
-    assert.deepEqual(read.get(), {
-      vehicle_label: 'ÉCOLE',
-      latitude: null,
-      longitude: null,
-      speed: null,
-      created_at_unix_seconds: 0,
-    });
+    assert.deepEqual(
+      { ...read.get() },
+      {
+        vehicle_label: 'ÉCOLE',
+        latitude: null,
+        longitude: null,
+        speed: null,
+        created_at_unix_seconds: 0,
+      },
+    );
     assert.equal(
-      db.prepare('SELECT count(*) FROM realtime_feed_entities').pluck().get(),
+      db.prepare('SELECT count(*) AS total FROM realtime_feed_entities').get()
+        ?.total,
       3,
     );
   } finally {
@@ -356,7 +369,7 @@ test('reused realtime bindings preserve nulls, zeroes, and Unicode text', async 
 test('refreshGtfsRealtime rejects a legacy realtime table without rewriting it', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-rt-migration-'));
   const databasePath = path.join(directory, 'gtfs.sqlite');
-  const setupDb = new Database(databasePath);
+  const setupDb = new DatabaseSync(databasePath);
   const originalFetch = globalThis.fetch;
 
   try {
@@ -371,9 +384,10 @@ test('refreshGtfsRealtime rejects a legacy realtime table without rewriting it',
       ) VALUES ('legacy', 'IN_TRANSIT_TO', 1, 2);
     `);
     const initialTableCount = setupDb
-      .prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'")
-      .pluck()
-      .get();
+      .prepare(
+        "SELECT COUNT(*) AS total FROM sqlite_master WHERE type = 'table'",
+      )
+      .get()?.total;
     setupDb.close();
 
     const message =
@@ -428,12 +442,14 @@ test('refreshGtfsRealtime rejects a legacy realtime table without rewriting it',
 
     const db = openSqliteDatabase({ path: databasePath });
     assert.deepEqual(
-      db
-        .prepare(
-          `SELECT id, vehicle_stop_status, created_timestamp, expiration_timestamp
+      {
+        ...db
+          .prepare(
+            `SELECT id, vehicle_stop_status, created_timestamp, expiration_timestamp
            FROM vehicle_positions`,
-        )
-        .get(),
+          )
+          .get(),
+      },
       {
         id: 'legacy',
         vehicle_stop_status: 'IN_TRANSIT_TO',
@@ -444,27 +460,27 @@ test('refreshGtfsRealtime rejects a legacy realtime table without rewriting it',
     assert.equal(
       db
         .prepare(
-          `SELECT COUNT(*) FROM sqlite_master
+          `SELECT COUNT(*) AS total FROM sqlite_master
            WHERE type = 'table' AND name = 'vehicle_positions__node_gtfs_previous'`,
         )
-        .pluck()
-        .get(),
+        .get()?.total,
       0,
     );
     assert.equal(
       db
-        .prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'")
-        .pluck()
-        .get(),
+        .prepare(
+          "SELECT COUNT(*) AS total FROM sqlite_master WHERE type = 'table'",
+        )
+        .get()?.total,
       initialTableCount,
     );
   } finally {
     globalThis.fetch = originalFetch;
-    if (setupDb.open) {
+    if (setupDb.isOpen) {
       setupDb.close();
     }
     const db = openSqliteDatabase({ path: databasePath });
-    closeSqliteDatabase(db);
+    db.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

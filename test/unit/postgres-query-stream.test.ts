@@ -1,3 +1,4 @@
+import { compilePortableQueryPlan } from '../../src/database/kysely/query/plan.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -83,7 +84,9 @@ for (const mode of [
           table: compiledTableRegistry.trips,
           sourceIds: ['north'],
         },
-        { select: ['trip_id'] },
+        compilePortableQueryPlan(compiledTableRegistry.trips, {
+          select: ['trip_id'],
+        }),
       );
       assert.equal(submitted, 0);
       if (mode === 'missing-cursor') {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, sql } from 'kysely';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { Kysely, sql } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   createSqliteGtfsTables,
   createSqliteGtfsIndexes,
@@ -9,9 +10,9 @@ import {
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 
 test('SQL stops-by-route membership uses route and source-scoped trip/stop lookups', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const database = new Kysely<GtfsDatabase>({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   try {
     createSqliteGtfsTables({ database: sqlite });
@@ -48,14 +49,17 @@ test('SQL stops-by-route membership uses route and source-scoped trip/stop looku
     const query = selection.compile();
     const plan = sqlite
       .prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
-      .all(query.parameters) as { detail: string }[];
+      .all(...(query.parameters as SQLInputValue[])) as { detail: string }[];
     const details = plan.map((row) => row.detail).join('\n');
     assert.doesNotMatch(details, /CORRELATED|SCAN /);
     assert.match(details, /SEARCH .*route_id=\?/);
     assert.match(details, /SEARCH .*source_id=\? AND trip_id=\?/);
     assert.match(details, /SEARCH .*source_id=\? AND stop_id=\?/);
     assert.deepEqual(
-      sqlite.prepare(query.sql).all(query.parameters),
+      sqlite
+        .prepare(query.sql)
+        .all(...(query.parameters as SQLInputValue[]))
+        .map((row) => ({ ...row })),
       Array.from({ length: 10 }, (_, index) => ({
         source_id: 'north',
         stop_id: String(index),
@@ -63,7 +67,10 @@ test('SQL stops-by-route membership uses route and source-scoped trip/stop looku
     );
     const page = selection.limit(4).offset(3).compile();
     assert.deepEqual(
-      sqlite.prepare(page.sql).all(page.parameters),
+      sqlite
+        .prepare(page.sql)
+        .all(...(page.parameters as SQLInputValue[]))
+        .map((row) => ({ ...row })),
       ['3', '4', '5', '6'].map((stop_id) => ({ source_id: 'north', stop_id })),
     );
   } finally {

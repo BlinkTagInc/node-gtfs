@@ -54,19 +54,24 @@ produce a notice and are not imported. See [extensions](../extensions.md) for ex
 
 ## Database
 
-| Option                | Description                                                                                                                                             | Accepted values                                                                             | Default                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `database.client`     | Uses an existing connection instead of opening a SQLite file. Use for PostgreSQL/MySQL or to share a connection with your application. JavaScript only. | Open `better-sqlite3` client, or Kysely client with a SQLite, PostgreSQL, or MySQL adapter. | None.                                                                         |
-| `database.durability` | Controls SQLite write protection. `"safe"` is for ordinary use; `"unsafe-bulk"` reduces protection for disposable, fresh imports.                       | `"safe"`, `"unsafe-bulk"`; only with connections opened by node-GTFS.                       | `"safe"`                                                                      |
-| `database.path`       | SQLite file to open or create. Use a file path to retain data after closing, or `":memory:"` for temporary analysis in one instance.                    | Non-empty filesystem path or `":memory:"`.                                                  | `":memory:"`; standalone Schedule import requires an explicit path or client. |
+| Option                | Description                                                                                                                                             | Accepted values                                                                                       | Default                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `database.client`     | Uses an existing connection instead of opening a SQLite file. Use for PostgreSQL/MySQL or to share a connection with your application. JavaScript only. | Open `DatabaseSync` from `node:sqlite`, or Kysely client with a SQLite, PostgreSQL, or MySQL adapter. | None.                                                                         |
+| `database.durability` | Controls SQLite write protection. `"safe"` is for ordinary use; `"unsafe-bulk"` reduces protection for disposable, fresh imports.                       | `"safe"`, `"unsafe-bulk"`; only with connections opened by node-GTFS.                                 | `"safe"`                                                                      |
+| `database.path`       | SQLite file to open or create. Use a file path to retain data after closing, or `":memory:"` for temporary analysis in one instance.                    | Non-empty filesystem path or `":memory:"`.                                                            | `":memory:"`; standalone Schedule import requires an explicit path or client. |
 
 Use either `path` or `client`, not both. See [database setup](../databases.md)
 for connection examples and durability precautions.
 
-A path opens SQLite. A supplied client determines the database type: an open
-`better-sqlite3` connection, or Kysely with a SQLite, PostgreSQL, or MySQL adapter.
-Other client types and adapters are rejected. `durability` cannot be set with
-`client`; configure a borrowed connection before passing it to node-GTFS.
+A path opens SQLite. You can also supply an open `DatabaseSync` from
+`node:sqlite` or a Kysely client with a SQLite, PostgreSQL, or MySQL adapter.
+The client determines the dialect. Configure durability on a borrowed
+connection before passing it to node-GTFS. The `durability` option applies
+only to databases opened by node-GTFS.
+
+With a native SQLite client, `returnArrays` and `readBigInts` apply to your
+own statements. Repository queries return ordinary objects with the
+[documented field types](../queries.md).
 
 node-GTFS closes connections it opens, not supplied clients. A standalone
 import closes its owned connection before returning: explicitly using

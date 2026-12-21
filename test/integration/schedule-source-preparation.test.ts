@@ -122,8 +122,8 @@ it(
     import { readdir } from 'node:fs/promises';
     import path from 'node:path';
     const { importGtfs } = await import(process.argv[1]);
-    const { default: Database } = await import('better-sqlite3');
-    const client = new Database(':memory:');
+    const { DatabaseSync } = await import('node:sqlite');
+    const client = new DatabaseSync(':memory:');
     const common = { database: { client }, reporting: { level: 'silent' } };
     try {
       await importGtfs({ ...common, sources: [{ schedule: { path: process.argv[2] } }] });

@@ -14,10 +14,11 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { parse } from 'csv-parse/sync';
-import { Kysely, SqliteDialect } from 'kysely';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   exportGtfs,
   importGtfs,
@@ -49,9 +50,9 @@ async function prepareExportFixture(
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-export-policy-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = path.join(directory, 'gtfs.sqlite');
-  const sqlite = new Database(options.fileBacked ? filename : ':memory:');
+  const sqlite = new DatabaseSync(options.fileBacked ? filename : ':memory:');
   t.after(() => {
-    if (sqlite.open) {
+    if (sqlite.isOpen) {
       sqlite.close();
     }
   });
@@ -143,7 +144,7 @@ for (const adapter of ['native SQLite', 'Kysely SQLite'] as const) {
       extensions: true,
     });
     const portable = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     t.after(() => portable.destroy());
     const client = adapter === 'native SQLite' ? sqlite : portable;
@@ -196,11 +197,11 @@ for (const adapter of ['native SQLite', 'Kysely SQLite'] as const) {
       }
     }
     assert.equal(
-      sqlite.prepare('SELECT COUNT(*) FROM directions').pluck().get(),
+      sqlite.prepare('SELECT COUNT(*) AS total FROM directions').get()?.total,
       1,
     );
     assert.equal(
-      sqlite.prepare('SELECT COUNT(*) FROM vehicles').pluck().get(),
+      sqlite.prepare('SELECT COUNT(*) AS total FROM vehicles').get()?.total,
       1,
     );
   });
@@ -208,15 +209,15 @@ for (const adapter of ['native SQLite', 'Kysely SQLite'] as const) {
   test(`${adapter}: exports successfully when every disabled extension table is absent`, async (t) => {
     const { directory, sqlite } = await prepareExportFixture(t);
     const portable = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     t.after(() => portable.destroy());
     const tables = sqlite
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_node_gtfs_*'",
       )
-      .pluck()
-      .all();
+      .all()
+      .map((row) => row.name);
     assert.deepEqual(
       tables.sort(),
       Object.entries(gtfsManifest)
@@ -243,7 +244,7 @@ for (const adapter of ['native SQLite', 'Kysely SQLite'] as const) {
       extensions: true,
     });
     const portable = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     t.after(() => portable.destroy());
     const outputDirectory = path.join(directory, 'export');

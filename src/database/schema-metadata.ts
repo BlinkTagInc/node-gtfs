@@ -2,6 +2,7 @@ import type {
   GtfsSchemaInspection,
   GtfsTableSchemaIssue,
 } from './schema-lifecycle.ts';
+import { columnCheckExpression, normalizeCheck } from './storage/checks.ts';
 import type { GtfsStoragePlan } from './storage/plan.ts';
 import {
   sqliteServiceTimeExpression,
@@ -21,6 +22,7 @@ interface GtfsPhysicalColumnMetadata {
 interface GtfsPhysicalTableMetadata {
   readonly name: string;
   readonly columns: readonly GtfsPhysicalColumnMetadata[];
+  readonly checks: readonly string[];
 }
 
 export interface GtfsPhysicalIndexMetadata {
@@ -115,6 +117,7 @@ type ColumnCompatibility = Required<
     | 'missingColumns'
     | 'unexpectedlyNullableColumns'
     | 'missingDefaultColumns'
+    | 'incompatibleChecks'
     | 'incompatibleDefaults'
     | 'incompatibleColumnTypes'
     | 'incompatibleGeneratedColumns'
@@ -126,15 +129,8 @@ function compareTableColumns(options: {
   readonly tablePlan: GtfsStoragePlan['tables'][number];
   readonly table: GtfsPhysicalTableMetadata | undefined;
   readonly validateStorage: boolean;
-  readonly databaseGeneratesServiceTimeColumns: boolean;
 }): ColumnCompatibility {
-  const {
-    plan,
-    tablePlan,
-    table,
-    validateStorage,
-    databaseGeneratesServiceTimeColumns,
-  } = options;
+  const { plan, tablePlan, table, validateStorage } = options;
   const columnsByName = new Map(
     table?.columns.map((column) => [column.name, column]) ?? [],
   );
@@ -155,6 +151,24 @@ function compareTableColumns(options: {
         columnsByName.get(column.name)?.hasDefaultValue === false,
     )
     .map((column) => column.name);
+  const checks = new Set(
+    table?.checks.map((expression) => normalizeCheck(expression, plan.dialect)),
+  );
+  const incompatibleChecks = tablePlan.columns
+    .filter((column) => {
+      if (
+        !validateStorage ||
+        !columnsByName.has(column.name) ||
+        column.checks.length === 0
+      ) {
+        return false;
+      }
+      const expected = columnCheckExpression(column, plan.dialect);
+      return (
+        expected !== '' && !checks.has(normalizeCheck(expected, plan.dialect))
+      );
+    })
+    .map(({ name }) => name);
   const incompatibleDefaults = tablePlan.columns
     .filter((column) => {
       const physical = columnsByName.get(column.name);
@@ -190,8 +204,7 @@ function compareTableColumns(options: {
         return false;
       }
       const expectedGenerated =
-        databaseGeneratesServiceTimeColumns &&
-        column.generatedValue !== undefined;
+        plan.dialect === 'sqlite' && column.generatedValue !== undefined;
       return (
         physicalColumn.generated !== expectedGenerated ||
         (expectedGenerated &&
@@ -210,6 +223,7 @@ function compareTableColumns(options: {
     missingColumns,
     unexpectedlyNullableColumns,
     missingDefaultColumns,
+    incompatibleChecks,
     incompatibleDefaults,
     incompatibleColumnTypes,
     incompatibleGeneratedColumns,
@@ -290,14 +304,10 @@ export function compareGtfsStoragePlan(
   metadata: GtfsPhysicalSchemaMetadata,
   options: {
     readonly includeIndexes: boolean;
-    readonly databaseGeneratesServiceTimeColumns?: boolean;
     readonly purpose?: 'storage' | 'query';
   },
 ): GtfsSchemaInspection {
-  const {
-    includeIndexes,
-    databaseGeneratesServiceTimeColumns = plan.dialect === 'sqlite',
-  } = options;
+  const { includeIndexes } = options;
   const validateStorage = options.purpose !== 'query';
   const tablesByName = new Map(
     metadata.tables.map((table) => [table.name, table]),
@@ -317,6 +327,7 @@ export function compareGtfsStoragePlan(
       missingColumns,
       unexpectedlyNullableColumns,
       missingDefaultColumns,
+      incompatibleChecks,
       incompatibleDefaults,
       incompatibleColumnTypes,
       incompatibleGeneratedColumns,
@@ -325,7 +336,6 @@ export function compareGtfsStoragePlan(
       tablePlan,
       table,
       validateStorage,
-      databaseGeneratesServiceTimeColumns,
     });
     const physicalIndexes = indexesByTable.get(tableName) ?? [];
     const incompatibleStorageKey =
@@ -347,6 +357,7 @@ export function compareGtfsStoragePlan(
       incompatibleColumnTypes.length > 0 ||
       incompatibleGeneratedColumns.length > 0 ||
       missingIndexes.length > 0 ||
+      incompatibleChecks.length > 0 ||
       incompatibleDefaults.length > 0 ||
       incompatibleIndexes.length > 0 ||
       incompatibleStorageKey
@@ -360,6 +371,7 @@ export function compareGtfsStoragePlan(
         missingIndexes,
         incompatibleColumnTypes,
         incompatibleGeneratedColumns,
+        ...(incompatibleChecks.length === 0 ? {} : { incompatibleChecks }),
         ...(incompatibleDefaults.length === 0 ? {} : { incompatibleDefaults }),
         ...(incompatibleIndexes.length === 0 ? {} : { incompatibleIndexes }),
         ...(incompatibleStorageKey ? { incompatibleStorageKey: true } : {}),

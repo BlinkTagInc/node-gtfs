@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import type { ScheduleImportTarget } from '../import-target.ts';
 import type { GtfsStoragePlan } from '../storage/plan.ts';
 import { beginUnsafeBulkSqlite, type SqliteDurability } from './durability.ts';
@@ -21,7 +21,7 @@ import { DEFAULT_GTFS_DATABASE_CONFIG } from '../../config/defaults.ts';
 import { refreshSqliteTripStatistics } from './trip-statistics.ts';
 
 export function createSqliteImportTarget(options: {
-  readonly database: Database.Database;
+  readonly database: DatabaseSync;
   readonly storagePlan: GtfsStoragePlan;
   readonly databasePath?: string;
   readonly durability?: SqliteDurability;
@@ -38,7 +38,6 @@ export function createSqliteImportTarget(options: {
 
   const target: ScheduleImportTarget = {
     schemaDatabase: { database, dialect: 'sqlite' },
-    databaseDescription: `SQLite database at ${databasePath}`,
     errorDetails: { path: databasePath },
     storagePlan,
     initialize() {

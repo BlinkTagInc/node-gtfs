@@ -1,7 +1,8 @@
 import { throwIfOperationAborted } from '../../cancellation.ts';
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import { setImmediate } from 'node:timers/promises';
 
+import { prepareSqliteRead } from './statement.ts';
 import { quoteSqliteIdentifier } from './identifier.ts';
 import { runSqliteTransaction } from './transaction.ts';
 
@@ -13,17 +14,17 @@ interface SqliteTableColumn {
 }
 
 function getDeletionKeyColumns(
-  database: Database.Database,
+  database: DatabaseSync,
   tableName: string,
 ): readonly string[] {
-  const columns = database
-    .prepare(`PRAGMA table_xinfo(${quoteSqliteIdentifier(tableName)})`)
-    .all() as SqliteTableColumn[];
-  const table = database
-    .prepare(
-      "SELECT wr FROM pragma_table_list WHERE name = ? AND schema IN ('main', 'temp') ORDER BY schema = 'temp' DESC LIMIT 1",
-    )
-    .get(tableName) as { wr: number } | undefined;
+  const columns = prepareSqliteRead(
+    database,
+    `PRAGMA table_xinfo(${quoteSqliteIdentifier(tableName)})`,
+  ).all() as unknown as SqliteTableColumn[];
+  const table = prepareSqliteRead(
+    database,
+    "SELECT wr FROM pragma_table_list WHERE name = ? AND schema IN ('main', 'temp') ORDER BY schema = 'temp' DESC LIMIT 1",
+  ).get(tableName) as { wr: number } | undefined;
   if (table?.wr === 1) {
     return columns
       .filter((column) => column.pk > 0)
@@ -38,7 +39,7 @@ function getDeletionKeyColumns(
 }
 
 interface SqliteSourceDataOptions {
-  readonly database: Database.Database;
+  readonly database: DatabaseSync;
   readonly sourceId: string;
   readonly tableNames: readonly string[];
 }
@@ -78,7 +79,7 @@ export async function deleteSqliteSourceData(
       const statement = options.database.prepare(
         `DELETE FROM ${table} WHERE (${keyColumns}) IN (SELECT ${keyColumns} FROM ${table} WHERE ${sourceIdColumn} = ? LIMIT ?)`,
       );
-      let deleted: number;
+      let deleted: number | bigint;
       do {
         deleted = statement.run(options.sourceId, DELETE_BATCH_SIZE).changes;
         await setImmediate();

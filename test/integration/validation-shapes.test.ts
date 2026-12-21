@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   GtfsErrorCode,
   GtfsValidationNoticeCode,
@@ -325,23 +326,21 @@ test('large trip sets use disk-backed segment summaries and bounded notice sampl
     });
     assert.equal(staged.validation.samples.length, 100);
     assert.equal(staged.validation.truncated, true);
-    const database = new Database(
+    const database = new DatabaseSync(
       path.join(staged.directory, 'records.sqlite'),
-      { readonly: true },
+      { readOnly: true },
     );
     try {
       assert.equal(
         database
-          .prepare('SELECT count(*) FROM continuous_trip_segments')
-          .pluck()
-          .get(),
+          .prepare('SELECT count(*) AS total FROM continuous_trip_segments')
+          .get()?.total,
         count,
       );
       assert.equal(
         database
-          .prepare('SELECT count(*) FROM continuous_routes')
-          .pluck()
-          .get(),
+          .prepare('SELECT count(*) AS total FROM continuous_routes')
+          .get()?.total,
         1,
       );
     } finally {
@@ -363,9 +362,9 @@ test('validation off creates no continuous-stop working tables', async (t) => {
   });
   try {
     assert.deepEqual(staged.validation.samples, []);
-    const database = new Database(
+    const database = new DatabaseSync(
       path.join(staged.directory, 'records.sqlite'),
-      { readonly: true },
+      { readOnly: true },
     );
     try {
       assert.deepEqual(
@@ -388,11 +387,11 @@ for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter}: modes preserve rollback and source isolation for continuous-stop validation`, async (t) => {
     const complete = await createFeed(t);
     const broken = await createFeed(t, { 'shapes.txt': null });
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const client =
       adapter === 'native'
         ? sqlite
-        : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+        : new Kysely({ dialect: createSqliteDialect(sqlite) });
     t.after(async () => {
       if (client instanceof Kysely) {
         await client.destroy();
@@ -431,7 +430,7 @@ for (const adapter of ['native', 'kysely'] as const) {
       code: GtfsErrorCode.VALIDATION_FAILED,
     });
     assert.equal(
-      sqlite.prepare('SELECT count(*) FROM shapes').pluck().get(),
+      sqlite.prepare('SELECT count(*) AS total FROM shapes').get()?.total,
       2,
     );
     await assert.rejects(run(broken, 'strict', 'other'), {
@@ -443,7 +442,7 @@ for (const adapter of ['native', 'kysely'] as const) {
       [GtfsValidationNoticeCode.REQUIRED_FILE_MISSING]: 1,
     });
     assert.equal(
-      sqlite.prepare('SELECT count(*) FROM shapes').pluck().get(),
+      sqlite.prepare('SELECT count(*) AS total FROM shapes').get()?.total,
       0,
     );
     const off = await run(broken, 'off');

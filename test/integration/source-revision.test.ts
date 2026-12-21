@@ -5,8 +5,9 @@ import { promisify } from 'node:util';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { verifySourceRevisionCoordination } from '../helpers/source-revision.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
@@ -23,21 +24,21 @@ for (const adapter of ['native', 'kysely'] as const) {
           path.join(tmpdir(), 'gtfs-revision-db-'),
         );
         const filename = path.join(directory, 'gtfs.sqlite');
-        const first = new Database(filename);
-        first.pragma('journal_mode = WAL');
-        const second = shared ? first : new Database(filename);
+        const first = new DatabaseSync(filename);
+        first.exec('PRAGMA journal_mode = WAL');
+        const second = shared ? first : new DatabaseSync(filename);
         const scheduleClient =
           adapter === 'native'
             ? first
             : new Kysely<GtfsDatabase>({
-                dialect: new SqliteDialect({ database: first }),
+                dialect: createSqliteDialect(first),
               });
         const realtimeClient = shared
           ? scheduleClient
           : adapter === 'native'
             ? second
             : new Kysely<GtfsDatabase>({
-                dialect: new SqliteDialect({ database: second }),
+                dialect: createSqliteDialect(second),
               });
         try {
           await verifySourceRevisionCoordination({

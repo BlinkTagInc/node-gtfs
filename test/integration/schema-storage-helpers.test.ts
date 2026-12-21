@@ -15,6 +15,7 @@ import {
   projectGtfsStorageRow,
 } from '../../src/database/storage/row-projection.ts';
 import { digestGtfsCanonicalKey } from '../../src/database/storage/key.ts';
+import { normalizeCheck } from '../../src/database/storage/checks.ts';
 import { compareGtfsStoragePlan } from '../../src/database/schema-metadata.ts';
 
 describe('schema storage helpers', () => {
@@ -241,6 +242,30 @@ describe('schema storage helpers', () => {
     }
   });
 
+  it('recognizes server rewrites of allowed values and preserves literal case', () => {
+    for (const dialect of ['postgres', 'mysql'] as const) {
+      const normalize = (expression: string) =>
+        normalizeCheck(expression, dialect);
+      assert.equal(
+        normalize(`encoding IN ('base64')`),
+        normalize(`encoding = 'base64'`),
+      );
+      assert.equal(normalize('flag IN (1)'), normalize('flag = 1'));
+      const actual =
+        dialect === 'postgres'
+          ? "(feed_type = ANY (ARRAY['alerts'::text, 'tripUpdates'::text]))"
+          : "(`feed_type` in (_utf8mb4\\'alerts\\',_utf8mb4\\'tripUpdates\\'))";
+      assert.equal(
+        normalize(actual),
+        normalize(`feed_type IN ('alerts', 'tripUpdates')`),
+      );
+      assert.notEqual(
+        normalize(actual),
+        normalize(`feed_type IN ('alerts', 'tripupdates')`),
+      );
+    }
+  });
+
   it('compares normalized physical schema metadata in one shared policy', () => {
     const plan = createGtfsStoragePlan({
       dialect: 'sqlite',
@@ -253,6 +278,7 @@ describe('schema storage helpers', () => {
         tables: [
           {
             name: 'transfers',
+            checks: [],
             columns: tablePlan.columns
               .filter((column) => column.name !== 'from_stop_id')
               .map((column) => ({
@@ -294,6 +320,11 @@ describe('schema storage helpers', () => {
           ],
           incompatibleColumnTypes: [],
           incompatibleGeneratedColumns: [],
+          incompatibleChecks: [
+            'transfer_type',
+            'min_transfer_time',
+            '_node_gtfs_key',
+          ],
           incompatibleStorageKey: true,
         },
       ],

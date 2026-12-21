@@ -1,8 +1,9 @@
 import { sql } from 'kysely';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { stopsMatchingPattern } from '../helpers/advanced-filter-recipes.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   foldGtfsText,
   getCaseFoldColumnName,
@@ -10,7 +11,7 @@ import {
 import { Gtfs } from '../../src/index.ts';
 
 test('query builders preserve source scope, selection, comparisons, relations and counts', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     sources: [{ sourceId: 'north' }],
@@ -83,7 +84,7 @@ test('query builders preserve source scope, selection, comparisons, relations an
 });
 
 test('first respects an explicit zero limit, including with an inline filter', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -104,7 +105,7 @@ test('first respects an explicit zero limit, including with an inline filter', a
 });
 
 test('count preflight ignores row projections but requires columns used by other query stages', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -149,12 +150,8 @@ test('count preflight ignores row projections but requires columns used by other
 });
 
 test('builders snapshot filters and reject malformed callbacks before SQL', async () => {
-  let statements = 0;
-  const database = new Database(':memory:', {
-    verbose() {
-      statements += 1;
-    },
-  });
+  const database = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(database);
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -247,9 +244,9 @@ test('builders snapshot filters and reject malformed callbacks before SQL', asyn
         }) as never),
     ];
     for (const query of invalidQueries) {
-      const before = statements;
+      const before = statements.length;
       await assert.rejects(async () => query(), { code: 'GTFS_QUERY_INVALID' });
-      assert.equal(statements, before);
+      assert.equal(statements.length, before);
     }
   } finally {
     await gtfs.close();
@@ -258,7 +255,7 @@ test('builders snapshot filters and reject malformed callbacks before SQL', asyn
 });
 
 test('like patterns preserve case and escape SQL and SQLite wildcard characters', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -324,7 +321,7 @@ test('like patterns preserve case and escape SQL and SQLite wildcard characters'
 });
 
 test('query results execute against current schema and lifecycle state, not builder creation time', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },

@@ -36,7 +36,33 @@ export function readSqliteGeneratedExpression(
   if (start === null) {
     return null;
   }
-  const offset = start.index + start[0].length;
+  return readParenthesizedExpression(ddl, start.index + start[0].length);
+}
+
+export function readSqliteChecks(ddl: string): string[] {
+  const checks: string[] = [];
+  // Skip quoted text and comments so a literal containing CHECK(...) cannot
+  // stand in for a constraint. Expressions can contain nested calls.
+  const tokens =
+    /'(?:''|[^'])*'|"(?:""|[^"])*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\/|\bcheck\s*\(/giu;
+  for (const match of ddl.matchAll(tokens)) {
+    if (/^check/iu.test(match[0])) {
+      const expression = readParenthesizedExpression(
+        ddl,
+        match.index + match[0].length,
+      );
+      if (expression !== null) {
+        checks.push(expression);
+      }
+    }
+  }
+  return checks;
+}
+
+function readParenthesizedExpression(
+  ddl: string,
+  offset: number,
+): string | null {
   let depth = 1;
   let quote: string | undefined;
   for (let index = offset; index < ddl.length; index++) {

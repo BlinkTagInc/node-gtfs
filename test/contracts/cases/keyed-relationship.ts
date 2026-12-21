@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { Gtfs, type GtfsImportOptions } from '../../../src/index.ts';
 import { digestGtfsCanonicalKey } from '../../../src/database/storage/key.ts';
 import {
@@ -60,9 +60,8 @@ export async function verifyScheduleRelationshipQueries(
               stop_sequence: 1,
               arrival_time: arrival,
               departure_time: departure,
-              // Native SQLite generates these columns; portable adapters store
-              // values normally supplied by the importer.
-              ...(database.client instanceof Kysely
+              // SQLite generates these columns. Server databases use imported values.
+              ...(gtfs.database.dialect !== 'sqlite'
                 ? {
                     arrival_service_day_seconds: seconds,
                     departure_service_day_seconds: seconds + 60,

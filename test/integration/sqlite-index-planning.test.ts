@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { defineGtfsTable } from '../../src/schema/define-table.ts';
 import { createGtfsStoragePlan } from '../../src/database/storage/plan.ts';
@@ -31,7 +32,7 @@ for (const { rows, populated, partial } of [
     );
     const plan = createGtfsStoragePlan({ dialect: 'sqlite', tables: [table] });
     const before = JSON.stringify(plan);
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       assert.equal(applySqliteGtfsTablePlan(database, plan).compatible, true);
       const insert = database.prepare(
@@ -41,16 +42,15 @@ for (const { rows, populated, partial } of [
         insert.run('source', row < populated ? 'value' : null, 'dense');
       }
       assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-      const indexes = database
-        .prepare(
-          `
+      const indexes = database.prepare(
+        `
         SELECT i.name, i.partial, c.name AS column_name
         FROM pragma_index_list('index_fixture') AS i
         JOIN pragma_index_info(i.name) AS c
         ORDER BY i.name, c.seqno
       `,
-        )
-        .raw();
+      );
+      indexes.setReturnArrays(true);
       const expected = [
         ['idx_index_fixture_dense_sparse', 0, 'dense'],
         ['idx_index_fixture_dense_sparse', 0, 'sparse'],
@@ -63,7 +63,7 @@ for (const { rows, populated, partial } of [
         const indexed = database.prepare(
           'SELECT COUNT(*) FROM index_fixture INDEXED BY idx_index_fixture_sparse WHERE sparse IS NOT NULL',
         );
-        assert.equal(indexed.pluck().get(), populated);
+        assert.equal(indexed.get()?.['COUNT(*)'], populated);
       }
       assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
       assert.deepEqual(indexes.all(), expected);
@@ -88,14 +88,12 @@ describe('SQLite pending index creation', () => {
     }),
   );
   const plan = createGtfsStoragePlan({ dialect: 'sqlite', tables: [table] });
-  let database: Database.Database;
+  let database: DatabaseSync;
   let statements: string[];
 
   beforeEach(() => {
-    statements = [];
-    database = new Database(':memory:', {
-      verbose: (statement) => statements.push(String(statement)),
-    });
+    database = new DatabaseSync(':memory:');
+    statements = recordSqliteStatements(database);
     applySqliteGtfsTablePlan(database, plan);
     database.exec(`
       INSERT INTO index_fixture (source_id, sparse, dense)
@@ -129,8 +127,8 @@ describe('SQLite pending index creation', () => {
       .prepare(
         "SELECT name FROM pragma_index_list('index_fixture') ORDER BY name",
       )
-      .pluck()
-      .all();
+      .all()
+      .map((row) => row.name);
     assert.deepEqual(names, [
       'idx_index_fixture_dense',
       'idx_index_fixture_dense_sparse',
@@ -173,7 +171,8 @@ describe('SQLite pending index creation', () => {
       [],
     );
     assert.equal(
-      database.prepare('SELECT COUNT(*) FROM index_fixture').pluck().get(),
+      database.prepare('SELECT COUNT(*) AS total FROM index_fixture').get()
+        ?.total,
       2,
     );
   });
@@ -226,11 +225,11 @@ describe('SQLite pending index creation', () => {
     assert.deepEqual(
       database
         .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
-        .pluck()
-        .all(),
+        .all()
+        .map((row) => row.name),
       ['custom_index'],
     );
-    assert.equal(database.inTransaction, false);
+    assert.equal(database.isTransaction, false);
     assert.equal(statements.includes('PRAGMA optimize'), false);
     assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
   });
@@ -238,7 +237,7 @@ describe('SQLite pending index creation', () => {
   test('does not commit a caller-owned transaction', () => {
     database.exec('BEGIN');
     assert.equal(applySqliteGtfsIndexPlan(database, plan).compatible, true);
-    assert.equal(database.inTransaction, true);
+    assert.equal(database.isTransaction, true);
     assert.equal(
       statements.filter((statement) => statement === 'PRAGMA optimize').length,
       1,

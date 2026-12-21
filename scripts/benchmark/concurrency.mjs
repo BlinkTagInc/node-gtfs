@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { cpus } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Kysely, MysqlDialect, PostgresDialect, sql } from 'kysely';
 import mysql from 'mysql2';
 import pg from 'pg';
@@ -91,10 +91,10 @@ const fields = ['route_id', 'route_type'];
 const expected = digestRows(rows.slice(0, report.settings.pageSize), fields);
 try {
   if (values.backend === 'sqlite') {
-    client = new Database(path.join(output, 'transit.sqlite'));
+    client = new DatabaseSync(path.join(output, 'transit.sqlite'));
     report.pragmas = Object.fromEntries(
       ['journal_mode', 'synchronous', 'cache_size', 'temp_store'].map(
-        (name) => [name, client.pragma(name, { simple: true })],
+        (name) => [name, client.prepare(`PRAGMA ${name}`).get()[name]],
       ),
     );
     gtfs = new Gtfs({
@@ -239,7 +239,7 @@ try {
   process.exitCode = 1;
 } finally {
   await gtfs?.close();
-  if (client instanceof Database) {
+  if (client instanceof DatabaseSync) {
     client.close();
   } else {
     await client?.destroy();

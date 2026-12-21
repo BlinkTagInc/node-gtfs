@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { defineGtfsTable } from '../../src/schema/define-table.ts';
@@ -39,7 +39,7 @@ const table = compileTable(
 );
 
 function fixture(t: TestContext) {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const storagePlan = createGtfsStoragePlan({
     dialect: 'sqlite',
@@ -80,7 +80,7 @@ function fixture(t: TestContext) {
 
 test('SQLite sparse bindings match full-column inserts across changing batch shapes', async (t) => {
   const { database, storagePlan, statements, write } = fixture(t);
-  const expected = new Database(':memory:');
+  const expected = new DatabaseSync(':memory:');
   t.after(() => expected.close());
   applySqliteGtfsTablePlan(expected, storagePlan);
   const tablePlan = storagePlan.tables[0];
@@ -121,7 +121,13 @@ test('SQLite sparse bindings match full-column inserts across changing batch sha
   for (const rows of batches) {
     await write(rows);
     for (const row of rows) {
-      insert.run(project({ source_id: 'first', required_value: 0, ...row }));
+      insert.run(
+        ...(project({
+          source_id: 'first',
+          required_value: 0,
+          ...row,
+        }) as SQLInputValue[]),
+      );
     }
   }
   assert.deepEqual(
@@ -131,8 +137,7 @@ test('SQLite sparse bindings match full-column inserts across changing batch sha
   assert.equal(
     database
       .prepare('SELECT optional_value FROM bindings WHERE id IS NULL')
-      .pluck()
-      .get(),
+      .get()?.optional_value,
     null,
   );
   assert.equal(
@@ -140,8 +145,7 @@ test('SQLite sparse bindings match full-column inserts across changing batch sha
       .prepare(
         'SELECT arrival_service_day_seconds FROM bindings WHERE source_id = ? AND id = ?',
       )
-      .pluck()
-      .get('first', 'two'),
+      .get('first', 'two')?.arrival_service_day_seconds,
     90062,
   );
   const inserts = statements.filter((sql) => sql.startsWith('INSERT INTO'));
@@ -151,7 +155,7 @@ test('SQLite sparse bindings match full-column inserts across changing batch sha
   );
 });
 
-test('SQLite prepares inserts per batch shape rather than per row', async (t) => {
+test('SQLite reuses one prepared insert for consecutive sparse batches', async (t) => {
   const { database, statements, write } = fixture(t);
   await write(
     Array.from({ length: 2000 }, (_, index) => ({
@@ -159,13 +163,14 @@ test('SQLite prepares inserts per batch shape rather than per row', async (t) =>
       name: 'Transit',
     })),
   );
+  await write([{ id: 'another', name: 'Transit' }]);
   assert.equal(
-    database.prepare('SELECT count(*) FROM bindings').pluck().get(),
-    2000,
+    database.prepare('SELECT count(*) AS total FROM bindings').get()?.total,
+    2001,
   );
   assert.equal(
     statements.filter((sql) => sql.startsWith('INSERT INTO')).length,
-    2,
+    1,
   );
 });
 
@@ -189,9 +194,13 @@ test('SQLite sparse bindings preserve failing record positions, rollback, and wr
       return true;
     },
   );
-  assert.deepEqual(database.prepare('SELECT id FROM bindings').pluck().all(), [
-    'existing',
-  ]);
+  assert.deepEqual(
+    database
+      .prepare('SELECT id FROM bindings')
+      .all()
+      .map((row) => row.id),
+    ['existing'],
+  );
   await assert.rejects(
     async () => write([{ id: 'all-null-required', required_value: null }], 701),
     (error: unknown) => {
@@ -206,7 +215,10 @@ test('SQLite sparse bindings preserve failing record positions, rollback, and wr
   );
   await write([{ id: 'recovered', name: 'Recovered' }]);
   assert.deepEqual(
-    database.prepare('SELECT id FROM bindings ORDER BY id').pluck().all(),
+    database
+      .prepare('SELECT id FROM bindings ORDER BY id')
+      .all()
+      .map((row) => row.id),
     ['existing', 'recovered'],
   );
 });

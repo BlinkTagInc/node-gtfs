@@ -3,18 +3,18 @@ import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   Kysely,
   MysqlDialect,
   PostgresDialect,
-  SqliteDialect,
   sql,
   type MysqlPoolConnection,
   type PostgresPoolClient,
 } from 'kysely';
 
 import { describe, it } from 'node:test';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { compilePortableWrites } from '../helpers/portable-write-compilation.ts';
 import { inspectKyselyGtfsSchema } from '../../src/kysely.ts';
 import { GtfsErrorCode, importGtfs } from '../../src/index.ts';
@@ -85,9 +85,9 @@ function importPortable(
 describe('importGtfs() with Kysely:', () => {
   it('imports normalized rows without taking ownership of the Kysely instance', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-kysely-'));
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<TestDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
 
     try {
@@ -142,7 +142,6 @@ describe('importGtfs() with Kysely:', () => {
 
       const inspection = await inspectKyselyGtfsSchema({
         database: db,
-        dialect: 'sqlite',
       });
       assert.deepEqual(inspection, { compatible: true, tableIssues: [] });
 
@@ -161,9 +160,9 @@ describe('importGtfs() with Kysely:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-kysely-managed-'),
     );
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<TestDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
 
     try {
@@ -200,7 +199,6 @@ describe('importGtfs() with Kysely:', () => {
       assert.deepEqual(await db.selectFrom('agency').selectAll().execute(), []);
       const inspection = await inspectKyselyGtfsSchema({
         database: db,
-        dialect: 'sqlite',
       });
       const agencyIssue = inspection.tableIssues.find(
         ({ tableName }) => tableName === 'agency',
@@ -219,9 +217,9 @@ describe('importGtfs() with Kysely:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-kysely-duplicates-'),
     );
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<TestDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
 
     try {
@@ -261,9 +259,9 @@ describe('importGtfs() with Kysely:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-kysely-existing-source-'),
     );
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<TestDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
 
     try {
@@ -316,9 +314,9 @@ describe('importGtfs() with Kysely:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-kysely-atomic-source-'),
     );
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<TestDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const agencyPath = path.join(fixturePath, 'agency.txt');
     const stopsPath = path.join(fixturePath, 'stops.txt');

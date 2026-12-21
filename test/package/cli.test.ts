@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 
 import packageJson from '../../package.json' with { type: 'json' };
@@ -97,14 +97,17 @@ async function createProject(): Promise<{
 
 function assertImportedDatabase(databasePath: string, sourceId: string): void {
   assert.equal(existsSync(databasePath), true);
-  const db = new Database(databasePath, { readonly: true });
+  const db = new DatabaseSync(databasePath, { readOnly: true });
   try {
     assert.equal(
-      db.prepare('SELECT route_short_name FROM routes').pluck().get(),
+      db.prepare('SELECT route_short_name FROM routes').get()?.route_short_name,
       '1',
     );
     assert.deepEqual(
-      db.prepare('SELECT DISTINCT source_id FROM routes').pluck().all(),
+      db
+        .prepare('SELECT DISTINCT source_id FROM routes')
+        .all()
+        .map((row) => row.source_id),
       [sourceId],
     );
   } finally {
@@ -434,7 +437,7 @@ test('CLI diagnostics use stderr and leave stdout empty', async () => {
     assert.equal(
       result.stderr.split('\n').slice(0, 3).join('\n'),
       `==> Importing static GTFS from ${feedPath}\n` +
-        `Using sqlite3 database at ${databasePath}\n` +
+        `Using SQLite database at ${databasePath}\n` +
         'Info: Validation off; set the `sources[].schedule.import.validation.mode` configuration option to "strict" to enable it',
     );
     assert.doesNotMatch(
@@ -443,7 +446,7 @@ test('CLI diagnostics use stderr and leave stdout empty', async () => {
     );
     assert.match(result.stderr, /✔\s+Completed GTFS import/u);
     const lines = result.stderr.trimEnd().split('\n');
-    assert.equal(lines.at(-1), `sqlite3 database at ${databasePath}`);
+    assert.equal(lines.at(-1), `SQLite database at ${databasePath}`);
     const summary = lines.at(-2);
     assert.ok(summary);
     assert.match(summary, /^✔\s+Completed GTFS import.*\d+\.\d seconds$/u);
@@ -557,10 +560,10 @@ test('gtfs realtime refresh loads the final generic feed configuration', async (
     assert.match(result.stderr, /==> Importing GTFS-Realtime feed/u);
     assert.match(result.stderr, /✔\s+Realtime feed primary/u);
     assert.match(result.stderr, /✔\s+Completed GTFS-Realtime refresh/u);
-    const database = new Database(databasePath, { readonly: true });
+    const database = new DatabaseSync(databasePath, { readOnly: true });
     try {
       assert.equal(
-        database.prepare('SELECT header_text FROM alerts').pluck().get(),
+        database.prepare('SELECT header_text FROM alerts').get()?.header_text,
         'CLI alert',
       );
     } finally {

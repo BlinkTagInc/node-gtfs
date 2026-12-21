@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   Gtfs,
   GtfsErrorCode,
@@ -18,7 +18,7 @@ for (const extensions of [[], 'auto'] as const) {
     t.mock.method(globalThis, 'fetch', async () => {
       assert.fail('Invalid import configuration must not download a feed');
     });
-    t.mock.method(Database.prototype, 'pragma', () => {
+    t.mock.method(DatabaseSync.prototype, 'exec', () => {
       assert.fail(
         'Invalid import configuration must not configure a connection',
       );
@@ -67,13 +67,11 @@ for (const extensions of [[], 'auto'] as const) {
       extensions,
     });
     assert.equal(result.success, true);
-    const stored = new Database(databasePath, { readonly: true });
+    const stored = new DatabaseSync(databasePath, { readOnly: true });
     try {
       assert.ok(
-        (stored
-          .prepare('SELECT COUNT(*) FROM routes')
-          .pluck()
-          .get() as number) > 0,
+        (stored.prepare('SELECT COUNT(*) AS total FROM routes').get()
+          ?.total as number) > 0,
       );
     } finally {
       stored.close();

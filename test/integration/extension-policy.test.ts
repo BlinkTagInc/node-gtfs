@@ -1,3 +1,5 @@
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { configIssueDetails } from '../helpers/config-issues.ts';
 import assert from 'node:assert/strict';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -5,8 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
 import {
   DEFAULT_GTFS_EXTENSIONS,
@@ -29,23 +31,21 @@ import {
   inspectSqliteGtfsSchema,
 } from '../../src/sqlite.ts';
 
-function tableNames(client: Database.Database): string[] {
+function tableNames(client: DatabaseSync): string[] {
   return client
     .prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
     )
-    .pluck()
-    .all() as string[];
+    .all()
+    .map((row) => row.name) as string[];
 }
 
 describe('GTFS extension policy', () => {
   test('rejects auto outside Schedule import before database or feed access', async (t) => {
-    const statements: unknown[] = [];
-    const sqlite = new Database(':memory:', {
-      verbose: (statement) => statements.push(statement),
-    });
+    const sqlite = new DatabaseSync(':memory:');
+    const statements = recordSqliteStatements(sqlite);
     const database = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const fetch = t.mock.method(globalThis, 'fetch', async () => {
       assert.fail('Invalid extension selection must not fetch feeds');
@@ -90,12 +90,12 @@ describe('GTFS extension policy', () => {
           });
           assert.equal(fetch.mock.callCount(), 0);
           assert.deepEqual(statements, []);
-          assert.equal(sqlite.open, true);
+          assert.equal(sqlite.isOpen, true);
         });
       }
     } finally {
       await database.destroy();
-      if (sqlite.open) {
+      if (sqlite.isOpen) {
         sqlite.close();
       }
     }
@@ -129,7 +129,7 @@ describe('GTFS extension policy', () => {
       const fixture = await mkdtemp(
         path.join(tmpdir(), 'gtfs-grouped-extensions-'),
       );
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const events: GtfsReportEvent[] = [];
       const plusFiles = [
         'calendar_attributes.txt',
@@ -276,7 +276,7 @@ describe('GTFS extension policy', () => {
   });
 
   test('creates and validates only enabled tables and indexes', () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     try {
       createSqliteGtfsTables({ database: sqlite, mode: 'recreate' });
       createSqliteGtfsIndexes({ database: sqlite, mode: 'recreate' });
@@ -328,7 +328,7 @@ describe('GTFS extension policy', () => {
 
   test('imports the explicit database-wide union and notices disabled files', async () => {
     const fixture = await mkdtemp(path.join(tmpdir(), 'gtfs-extensions-'));
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     try {
       await cp('test/fixtures/complete', fixture, { recursive: true });
       await writeFile(
@@ -374,7 +374,7 @@ describe('GTFS extension policy', () => {
   });
 
   test('creates exactly the explicitly selected extensions', () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     try {
       createSqliteGtfsTables({
         database: sqlite,

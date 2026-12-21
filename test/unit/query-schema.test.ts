@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs } from '../../src/instance.ts';
 import { GtfsErrorCode, isGtfsError } from '../../src/diagnostics/errors.ts';
 import { createSqliteGtfsTables } from '../../src/database/sqlite/schema-writer.ts';
@@ -11,7 +12,7 @@ import type { GtfsDynamicDatabase } from '../../src/database/clients.ts';
 import { createValidatedExportContext } from '../../src/schedule/export/export.ts';
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 test('read preflight shares one metadata scan without inspecting indexes or requiring unused generated columns', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   createSqliteGtfsTables({
     database: sqlite,
   });
@@ -20,7 +21,7 @@ test('read preflight shares one metadata scan without inspecting indexes or requ
   );
   const queries: string[] = [];
   const database = new Kysely<GtfsDynamicDatabase>({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       queries.push(event.query.sql);
     },
@@ -85,13 +86,13 @@ test('read preflight shares one metadata scan without inspecting indexes or requ
   }
 });
 test('read preflight deduplicates requested tables and refreshes optional-column metadata', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   createSqliteGtfsTables({
     database: sqlite,
   });
   sqlite.exec('ALTER TABLE routes DROP COLUMN _unknown_fields');
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   const options = {
     database,
@@ -130,12 +131,12 @@ test('read preflight deduplicates requested tables and refreshes optional-column
 });
 
 test('scoped SQLite metadata keeps all table names and exact columns only for requested tables', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   createSqliteGtfsTables({ database: sqlite });
   const unusualName = "custom'); DROP TABLE routes; --";
   sqlite.exec(`CREATE TABLE "${unusualName}" (value TEXT)`);
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   try {
     const options = { includeIndexes: false, includeColumnExpressions: false };
@@ -168,7 +169,7 @@ test('scoped SQLite metadata keeps all table names and exact columns only for re
 });
 
 test('scoped preflight still detects related-table drift and newly added conflicting TODS tables', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   createSqliteGtfsTables({ database: sqlite, extensions: ['tods'] });
   const gtfs = new Gtfs({
     database: { client: sqlite },

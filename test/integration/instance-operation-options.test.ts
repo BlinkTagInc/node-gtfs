@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import { Gtfs, type GtfsReportEvent } from '../../src/index.ts';
@@ -106,10 +108,8 @@ test('operation precedence preserves defaults and snapshots complete replacement
 });
 
 test('invalid options and out-of-scope writes/exports reject before SQL, fetch, reporting or output', async (t) => {
-  const statements: string[] = [];
-  const sqlite = new Database(':memory:', {
-    verbose: (statement) => statements.push(String(statement)),
-  });
+  const sqlite = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(sqlite);
   const events: GtfsReportEvent[] = [];
   const gtfs = new Gtfs({
     database: { client: sqlite },
@@ -178,9 +178,9 @@ test('invalid options and out-of-scope writes/exports reject before SQL, fetch, 
 
 for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter}: one scoped instance imports different inputs and exports a selected source without retaining overrides`, async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const client = new Kysely<GtfsDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-operation-'));
     const events: GtfsReportEvent[] = [];

@@ -1,11 +1,11 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 
-const pending = new WeakMap<Database.Database, Promise<unknown>>();
+const pending = new WeakMap<DatabaseSync, Promise<unknown>>();
 
 // Native SQLite allows other instances sharing a handle to join an async
 // transaction. Serialize library writes and revision reads on that handle.
 export async function withSqliteOperationLock<Result>(
-  database: Database.Database,
+  database: DatabaseSync,
   operation: () => Result | Promise<Result>,
 ): Promise<Result> {
   const previous = pending.get(database) ?? Promise.resolve();

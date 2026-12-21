@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { startTestHttpServer } from '../helpers/http-server.ts';
 import { test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 
 import { refreshGtfsRealtime, type GtfsReportEvent } from '../../src/index.ts';
@@ -16,7 +16,7 @@ for (const failure of [
     `public Realtime refresh recovers from ${failure} with backoff and no partial writes`,
     { timeout: 10_000 },
     async (t) => {
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(() => database.close());
       const realtime = GtfsRealtimeBindings.transit_realtime;
       const payload = realtime.FeedMessage.encode(
@@ -89,13 +89,17 @@ for (const failure of [
             events.push(event);
             if (event.level === 'warn' && event.message.includes('retrying')) {
               assert.deepEqual(
-                database.prepare('select entity_id from alerts').all(),
+                database
+                  .prepare('select entity_id from alerts')
+                  .all()
+                  .map((row) => ({ ...row })),
                 [],
               );
               assert.deepEqual(
                 database
                   .prepare('select snapshot_id from realtime_snapshots')
-                  .all(),
+                  .all()
+                  .map((row) => ({ ...row })),
                 [],
               );
               retryTimes.push(performance.now());
@@ -121,7 +125,10 @@ for (const failure of [
           : /timed out after 250 ms/,
       );
       assert.deepEqual(
-        database.prepare('select entity_id, header_text from alerts').all(),
+        database
+          .prepare('select entity_id, header_text from alerts')
+          .all()
+          .map((row) => ({ ...row })),
         [{ entity_id: 'recovered', header_text: 'Recovered after timeout' }],
       );
     },

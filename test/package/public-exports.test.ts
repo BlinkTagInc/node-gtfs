@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Kysely, SqliteDialect } from 'kysely';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import * as root from '../../dist/index.js';
 import * as kysely from '../../dist/kysely.js';
 import * as schema from '../../dist/schema/index.js';
@@ -12,7 +13,7 @@ describe('public package exports', () => {
   test('low-level inspection and cleanup require a named database before SQL', async (t) => {
     const native = sqlite.openSqliteDatabase({ path: ':memory:' });
     const database = new Kysely({
-      dialect: new SqliteDialect({ database: native }),
+      dialect: createSqliteDialect(native),
     });
     t.after(() => database.destroy());
     const prepare = t.mock.method(native, 'prepare', () => {
@@ -29,7 +30,7 @@ describe('public package exports', () => {
         operation: kysely.inspectKyselyGtfsSchema,
         client: database,
         wrongClient: native,
-        options: { dialect: 'sqlite' },
+        options: {},
       },
       {
         operation: kysely.cleanupGtfsRealtime,
@@ -80,7 +81,7 @@ describe('public package exports', () => {
   test('schema inspectors reject table subsets before SQL', async (t) => {
     const native = sqlite.openSqliteDatabase({ path: ':memory:' });
     const database = new Kysely({
-      dialect: new SqliteDialect({ database: native }),
+      dialect: createSqliteDialect(native),
     });
     t.after(() => database.destroy());
     const prepare = t.mock.method(native, 'prepare', () => {
@@ -99,23 +100,20 @@ describe('public package exports', () => {
           },
         },
       );
-      for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
-        await assert.rejects(
-          kysely.inspectKyselyGtfsSchema({
-            database,
-            dialect,
-            tables,
-          } as never),
-          {
-            code: root.GtfsErrorCode.CONFIG_INVALID,
-            details: {
-              method: 'inspectKyselyGtfsSchema()',
-              reason: 'unknown-option',
-              path: 'tables',
-            },
+      await assert.rejects(
+        kysely.inspectKyselyGtfsSchema({
+          database,
+          tables,
+        } as never),
+        {
+          code: root.GtfsErrorCode.CONFIG_INVALID,
+          details: {
+            method: 'inspectKyselyGtfsSchema()',
+            reason: 'unknown-option',
+            path: 'tables',
           },
-        );
-      }
+        },
+      );
     }
     assert.equal(prepare.mock.callCount(), 0);
   });

@@ -1,15 +1,10 @@
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import {
-  Kysely,
-  MysqlDialect,
-  PostgresDialect,
-  SqliteDialect,
-  type Driver,
-} from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, MysqlDialect, PostgresDialect, type Driver } from 'kysely';
 import mysql from 'mysql2';
 import pg from 'pg';
 import Cursor from 'pg-cursor';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { ConformanceDatabase } from '../contracts/cases/database-types.ts';
 
 type Dialect = 'sqlite' | 'postgres' | 'mysql';
@@ -28,7 +23,7 @@ export function openContractDatabase(
   }
   const implementation =
     dialect === 'sqlite'
-      ? new SqliteDialect({ database: new Database(':memory:') })
+      ? createSqliteDialect(new DatabaseSync(':memory:'))
       : dialect === 'postgres'
         ? new PostgresDialect({
             // A leaked stream must not be hidden by another pooled connection.

@@ -3,7 +3,7 @@
  * snapshot generation. Compilation uses a dummy driver, never a remote server.
  */
 import assert from 'node:assert/strict';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   Kysely,
   DummyDriver,
@@ -13,9 +13,6 @@ import {
   PostgresAdapter,
   PostgresIntrospector,
   PostgresQueryCompiler,
-  SqliteAdapter,
-  SqliteIntrospector,
-  SqliteQueryCompiler,
 } from 'kysely';
 import {
   createSqliteGtfsIndexes,
@@ -32,7 +29,7 @@ import { sourceStateTable } from '../../src/database/source-state.ts';
 import { fixtureExtensions } from '../../test/fixtures/extensions.ts';
 
 export function createSqliteSchemaSnapshot() {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   try {
     createSqliteGtfsTables({
       database,
@@ -69,7 +66,6 @@ export function createSqliteSchemaSnapshot() {
 }
 
 const dialectClasses = {
-  sqlite: [SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler],
   postgres: [PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler],
   mysql: [MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler],
 };

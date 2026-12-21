@@ -5,12 +5,11 @@ import {
   throwIfDownloadCancelled,
   throwIfOperationAborted,
 } from '../cancellation.ts';
-import type Database from 'better-sqlite3';
+import type { InitializedGtfsConnection } from '../database/connection.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import { bufferBoundedResponse } from '../io/limits.ts';
 import { fetchGtfsFeed } from '../io/download.ts';
-import type { Kysely } from 'kysely';
 import {
   beginReportingOperation,
   log,
@@ -48,16 +47,8 @@ import type { GtfsReportingConfig } from '../reporting/types.ts';
 import type { GtfsRealtimeWriter } from './writer.ts';
 import { createSqliteGtfsRealtimeWriter } from '../database/sqlite/realtime-writer.ts';
 import { createKyselyGtfsRealtimeWriter } from '../database/kysely/realtime-writer.ts';
-import {
-  applySqliteGtfsIndexPlan,
-  applySqliteGtfsTablePlan,
-} from '../database/sqlite/schema-writer.ts';
-import {
-  applyKyselyGtfsIndexPlan,
-  applyKyselyGtfsTablePlan,
-} from '../database/kysely/schema-writer.ts';
+import { executeGtfsSchemaPlan } from '../database/schema-executor.ts';
 import { createGtfsStoragePlan } from '../database/storage/plan.ts';
-import { assertCompatibleGtfsSchema } from '../database/schema-lifecycle.ts';
 import {
   assertGtfsExtensionEnabled,
   resolveGtfsExtensions,
@@ -315,24 +306,13 @@ async function refreshGtfsRealtimeFeed(
   return recordCount;
 }
 
-type GtfsRealtimeRefreshConnection<DB> =
-  | {
-      readonly database: Kysely<DB>;
-      readonly sqlite?: never;
-    }
-  | {
-      readonly database?: never;
-      readonly sqlite: Database.Database;
-    };
-
 /** Runs a resolved Realtime refresh on an already-open connection. */
 export async function refreshGtfsRealtimeOnConnection<DB>(options: {
   resolved: ResolvedGtfsRealtimeRefreshConfig<DB>;
-  connection: GtfsRealtimeRefreshConnection<DB>;
-  databaseDescription: string;
+  connection: InitializedGtfsConnection<DB>;
   delay?: (milliseconds: number) => Promise<void>;
 }): Promise<GtfsImportResult> {
-  const { resolved, connection, databaseDescription } = options;
+  const { resolved, connection } = options;
   beginReportingOperation(resolved.reporting);
   const enabledExtensions = resolveGtfsExtensions(resolved.extensions);
   assertGtfsExtensionEnabled(
@@ -341,43 +321,27 @@ export async function refreshGtfsRealtimeOnConnection<DB>(options: {
     enabledExtensions,
   );
   const reporting = resolved.reporting;
-  const databaseConfig = resolved.database;
   const startTime = process.hrtime.bigint();
   const realtimeResult = createGtfsImportResult();
 
   try {
     await cancellationCheckpoint();
     const storagePlan = createGtfsStoragePlan({
-      dialect: databaseConfig.dialect,
+      dialect: connection.dialect,
       // DDL would commit a borrowed MySQL transaction before its savepoint.
       mode:
-        connection.database?.isTransaction && databaseConfig.dialect === 'mysql'
+        connection.database.isTransaction && connection.dialect === 'mysql'
           ? 'validate'
           : 'ensure',
       extensions: enabledExtensions,
     });
-    let writer: GtfsRealtimeWriter;
-    if (connection.database !== undefined) {
-      await assertCompatibleGtfsSchema(
-        await applyKyselyGtfsTablePlan(connection.database, storagePlan),
-        { database: connection.database, dialect: databaseConfig.dialect },
-      );
-      await assertCompatibleGtfsSchema(
-        await applyKyselyGtfsIndexPlan(connection.database, storagePlan),
-        { database: connection.database, dialect: databaseConfig.dialect },
-      );
-      writer = createKyselyGtfsRealtimeWriter(connection.database, storagePlan);
-    } else {
-      await assertCompatibleGtfsSchema(
-        applySqliteGtfsTablePlan(connection.sqlite, storagePlan),
-        { database: connection.sqlite, dialect: 'sqlite' },
-      );
-      await assertCompatibleGtfsSchema(
-        applySqliteGtfsIndexPlan(connection.sqlite, storagePlan),
-        { database: connection.sqlite, dialect: 'sqlite' },
-      );
-      writer = createSqliteGtfsRealtimeWriter(connection.sqlite, storagePlan);
-    }
+    await executeGtfsSchemaPlan(connection, storagePlan, {
+      requireCompatible: true,
+    });
+    const writer =
+      connection.sqlite === null
+        ? createKyselyGtfsRealtimeWriter(connection.database, storagePlan)
+        : createSqliteGtfsRealtimeWriter(connection.sqlite, storagePlan);
 
     const sourceCount = resolved.sources.length;
     report(reporting, {
@@ -385,7 +349,7 @@ export async function refreshGtfsRealtimeOnConnection<DB>(options: {
       operation: 'realtime',
       sourceCount,
       sourceIds: resolved.sources.map((source) => source.sourceId),
-      databaseDescription,
+      databaseDescription: connection.databaseDescription,
     });
 
     let feedCount = 0;

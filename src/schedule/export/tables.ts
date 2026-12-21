@@ -1,3 +1,4 @@
+import type { SQLInputValue } from 'node:sqlite';
 import {
   cancellationCheckpoint,
   getOperationSignal,
@@ -11,6 +12,7 @@ import { pipeline } from 'node:stream/promises';
 import { stringify } from 'csv-stringify';
 import { sql, type AliasedRawBuilder, type CompiledQuery } from 'kysely';
 
+import { prepareSqliteRead } from '../../database/sqlite/statement.ts';
 import {
   GTFS_UNKNOWN_FIELDS_COLUMN,
   GTFS_SOURCE_ID_COLUMN,
@@ -97,9 +99,9 @@ function iterateExportQuery({
   if (sqlite !== undefined) {
     return (function* () {
       const compiled = query.compile();
-      yield* sqlite
-        .prepare(compiled.sql)
-        .iterate(compiled.parameters) as IterableIterator<DynamicRow>;
+      yield* prepareSqliteRead(sqlite, compiled.sql).iterate(
+        ...(compiled.parameters as SQLInputValue[]),
+      ) as IterableIterator<DynamicRow>;
     })();
   }
   return query.stream(batchSize);

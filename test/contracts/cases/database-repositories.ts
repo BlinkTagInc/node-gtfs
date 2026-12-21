@@ -11,18 +11,15 @@ import type { ConformanceDatabase } from './database-types.ts';
 
 export async function verifyExtensionRepositoryStateMatrix(
   db: Kysely<ConformanceDatabase>,
-  dialect: GtfsDatabaseDialect,
   getQueryCount: () => number,
 ): Promise<void> {
   await createKyselyGtfsTables({
     database: db,
-    dialect,
     mode: 'recreate',
     extensions: ['gtfs-ride'],
   });
   await createKyselyGtfsIndexes({
     database: db,
-    dialect,
     mode: 'ensure',
     extensions: ['gtfs-ride'],
   });
@@ -71,12 +68,10 @@ export async function verifyRepositoryFilterIntegration(
 ): Promise<void> {
   await createKyselyGtfsTables({
     database: db,
-    dialect,
     mode: 'recreate',
   });
   await createKyselyGtfsIndexes({
     database: db,
-    dialect,
     mode: 'ensure',
   });
   await sql`insert into routes
@@ -93,14 +88,38 @@ export async function verifyRepositoryFilterIntegration(
       ('north', 'late', 'weekday', 'late-trip'),
       ('north', 'inactive', 'inactive', 'inactive-trip'),
       ('south', 'red', 'weekday', 'red-trip')`.execute(db);
-  await sql`insert into stop_times
-    (source_id, trip_id, arrival_time, arrival_service_day_seconds, stop_id, stop_sequence)
-    values
-      ('north', 'red-trip', '09:00:00', 32400, 'red-stop', 1),
-      ('north', 'red-trip', '09:00:00', 32400, 'red-stop', 2),
-      ('north', 'late-trip', '11:00:00', 39600, 'late-stop', 1),
-      ('north', 'inactive-trip', '09:00:00', 32400, 'inactive-stop', 1),
-      ('south', 'red-trip', '09:00:00', 32400, 'red-stop', 1)`.execute(db);
+  await db
+    .insertInto('stop_times')
+    .values(
+      (
+        [
+          ['north', 'red-trip', '09:00:00', 32400, 'red-stop', 1],
+          ['north', 'red-trip', '09:00:00', 32400, 'red-stop', 2],
+          ['north', 'late-trip', '11:00:00', 39600, 'late-stop', 1],
+          ['north', 'inactive-trip', '09:00:00', 32400, 'inactive-stop', 1],
+          ['south', 'red-trip', '09:00:00', 32400, 'red-stop', 1],
+        ] as const
+      ).map(
+        ([
+          source_id,
+          trip_id,
+          arrival_time,
+          seconds,
+          stop_id,
+          stop_sequence,
+        ]) => ({
+          source_id,
+          trip_id,
+          arrival_time,
+          stop_id,
+          stop_sequence,
+          ...(dialect === 'sqlite'
+            ? {}
+            : { arrival_service_day_seconds: seconds }),
+        }),
+      ),
+    )
+    .execute();
   await sql`insert into calendar_dates
     (source_id, service_id, date, exception_type)
     values ('north', 'weekday', 20260826, 1)`.execute(db);

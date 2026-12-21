@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { databaseContract } from '../helpers/database-contract.ts';
 import { verifyRealtimeProperties } from './cases/realtime-properties.ts';
 
@@ -10,7 +10,7 @@ databaseContract(
   },
 );
 test('native SQLite property: Realtime update sequences match a scoped state model', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     await verifyRealtimeProperties({ client: db });
   } finally {

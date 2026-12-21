@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   Gtfs,
   createConsoleReporter,
@@ -75,7 +76,7 @@ describe('structured reporting contract', () => {
     });
   }
   it('assigns a new operation ID to each operation on one instance', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const events: GtfsReportEvent[] = [];
     const gtfs = new Gtfs({
       database: { client: db },
@@ -97,14 +98,14 @@ describe('structured reporting contract', () => {
       }
     } finally {
       await gtfs.close();
-      if (db.open) {
+      if (db.isOpen) {
         db.close();
       }
     }
   });
 
   it('orders immutable import and validation events with one operation ID', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const events: GtfsReportEvent[] = [];
     try {
       await importGtfs({
@@ -168,7 +169,7 @@ describe('structured reporting contract', () => {
   });
 
   it('uses the same envelope for export, schema validation, and cleanup', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-reporting-'));
     const exportEvents: GtfsReportEvent[] = [];
     const validationEvents: GtfsReportEvent[] = [];
@@ -212,7 +213,7 @@ describe('structured reporting contract', () => {
       await gtfs.close();
 
       const kysely = new Kysely({
-        dialect: new SqliteDialect({ database: db }),
+        dialect: createSqliteDialect(db),
       });
       await assert.rejects(
         cleanupGtfsRealtime({
@@ -255,7 +256,7 @@ describe('structured reporting contract', () => {
         }
       }
     } finally {
-      if (db.open) {
+      if (db.isOpen) {
         db.close();
       }
       await rm(directory, { recursive: true, force: true });

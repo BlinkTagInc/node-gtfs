@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { importGtfs } from '../../src/operations.ts';
 import {
@@ -18,7 +18,7 @@ for (const failure of ['read', 'decode', 'writer'] as const) {
       const directory = await mkdtemp(
         path.join(tmpdir(), 'gtfs-replay-error-'),
       );
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(async () => {
         database.close();
         await rm(directory, { recursive: true, force: true });
@@ -73,11 +73,11 @@ for (const failure of ['read', 'decode', 'writer'] as const) {
       const workingDirectories = new Set<string>();
       let routeWrites = 0;
       let replayFailed = false;
-      const prepare = Database.prototype.prepare;
+      const prepare = DatabaseSync.prototype.prepare;
       t.mock.method(
-        Database.prototype,
+        DatabaseSync.prototype,
         'prepare',
-        function (this: Database.Database, sql: string) {
+        function (this: DatabaseSync, sql: string) {
           const statement = prepare.call(this, sql);
           if (this === database && sql.startsWith('INSERT INTO "routes"')) {
             const run = statement.run;
@@ -87,17 +87,18 @@ for (const failure of ['read', 'decode', 'writer'] as const) {
               assert.equal(
                 database
                   .prepare(
-                    "SELECT count(*) FROM stops WHERE source_id = 'target'",
+                    "SELECT count(*) AS total FROM stops WHERE source_id = 'target'",
                   )
-                  .pluck()
-                  .get(),
+                  .get()?.total,
                 0,
               );
               return result;
             });
           }
-          if (path.basename(this.name) === 'records.sqlite') {
-            workingDirectories.add(path.dirname(this.name));
+          if (
+            path.basename(this.location() ?? ':memory:') === 'records.sqlite'
+          ) {
+            workingDirectories.add(path.dirname(this.location() ?? ':memory:'));
             if (
               sql.startsWith('SELECT ordinal, payload FROM records') &&
               failure !== 'writer'

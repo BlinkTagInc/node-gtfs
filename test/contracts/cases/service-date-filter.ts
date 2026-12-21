@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   sql,
-  Kysely,
   type ExpressionBuilder,
   type Expression,
   type SqlBool,
@@ -45,7 +44,7 @@ export async function verifyServiceDateFilters(
                 stop_sequence: 1,
                 arrival_time: '08:00:00',
                 departure_time: id === 'late' ? '10:01:00' : '08:01:00',
-                ...(database.client instanceof Kysely
+                ...(gtfs.database.dialect !== 'sqlite'
                   ? {
                       arrival_service_day_seconds: 28800,
                       departure_service_day_seconds:

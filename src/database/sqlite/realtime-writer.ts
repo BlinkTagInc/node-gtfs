@@ -3,7 +3,7 @@ import {
   throwIfOperationAborted,
 } from '../../cancellation.ts';
 import { runSqliteTransaction } from './transaction.ts';
-import Database from 'better-sqlite3';
+import type { DatabaseSync, StatementSync, SQLInputValue } from 'node:sqlite';
 
 import type {
   GtfsRealtimeWriter,
@@ -32,7 +32,7 @@ import {
 import { withSqliteOperationLock } from './operation-lock.ts';
 
 export function createSqliteGtfsRealtimeWriter(
-  database: Database.Database,
+  database: DatabaseSync,
   storagePlan: GtfsStoragePlan = createGtfsStoragePlan({
     dialect: 'sqlite',
     extensions: ['gtfs-realtime'],
@@ -42,11 +42,11 @@ export function createSqliteGtfsRealtimeWriter(
   const writeBindings = new Map<
     string,
     {
-      statement: Database.Statement;
+      statement: StatementSync;
       projectValues: ReturnType<typeof createGtfsStorageValuesProjector>;
     }
   >();
-  const deleteStatements = new Map<string, Database.Statement>();
+  const deleteStatements = new Map<string, StatementSync>();
 
   function runWrite(
     operation: 'INSERT' | 'REPLACE',
@@ -70,7 +70,7 @@ export function createSqliteGtfsRealtimeWriter(
       };
       writeBindings.set(cacheKey, binding);
     }
-    binding.statement.run(binding.projectValues(row));
+    binding.statement.run(...(binding.projectValues(row) as SQLInputValue[]));
   }
 
   function runMutation(mutation: RealtimeMutation): void {
@@ -95,7 +95,7 @@ export function createSqliteGtfsRealtimeWriter(
       );
       deleteStatements.set(cacheKey, statement);
     }
-    statement.run(mutation.where.map(({ value }) => value));
+    statement.run(...mutation.where.map(({ value }) => value));
   }
 
   const snapshotExists = database.prepare(

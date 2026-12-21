@@ -7,18 +7,17 @@ import {
   GtfsErrorCode,
   isGtfsError,
 } from '../../../diagnostics/errors.ts';
-import { compilePortableQueryPlan, getComparisonStorageName } from './plan.ts';
+import { getComparisonStorageName } from './plan.ts';
 import {
   applyPortableQueryPredicates,
   compilePortableQueryPredicates,
 } from './predicates.ts';
 import { minorUnitsToDecimalString } from '../../../values/money.ts';
-import { compilePortableQuerySelection } from './selection.ts';
-import type {
-  PortableFindManyOptions,
-  PortableReadContext,
-  PortableQueryField,
-} from './types.ts';
+import {
+  compilePortableQuerySelection,
+  type PortableQuerySelection,
+} from './selection.ts';
+import type { PortableQueryPlan, PortableReadContext } from './types.ts';
 
 export type {
   PortableFindManyOptions,
@@ -26,25 +25,26 @@ export type {
   PortableReadContext,
 } from './types.ts';
 
+function isOrdinaryRow(row: Record<string, unknown>): boolean {
+  return Object.getPrototypeOf(row) === Object.prototype;
+}
+
 function materializePortableQueryRow(
-  storageRow: Readonly<Record<string, unknown>>,
-  selectedFields: readonly PortableQueryField[],
-  hiddenCurrencies: ReadonlyMap<string, string>,
+  storageRow: Record<string, unknown>,
+  { monetaryFields, hiddenCurrencies }: PortableQuerySelection,
 ): Record<string, unknown> {
+  // A borrowed Kysely client can supply rows with a different prototype.
+  if (monetaryFields.length === 0 && isOrdinaryRow(storageRow)) {
+    return storageRow;
+  }
   const row = { ...storageRow };
-  for (const field of selectedFields) {
-    if (!field.column?.monetary || row[field.publicName] === null) {
-      continue;
+  for (const { name, currencyKey } of monetaryFields) {
+    if (row[name] !== null) {
+      row[name] = minorUnitsToDecimalString(
+        row[name] as string,
+        row[currencyKey],
+      );
     }
-    const currencyField = field.column.monetary.currencyField;
-    const hiddenCurrency = hiddenCurrencies.get(currencyField);
-    const currency =
-      row[currencyField] ??
-      (hiddenCurrency === undefined ? undefined : row[hiddenCurrency]);
-    row[field.publicName] = minorUnitsToDecimalString(
-      row[field.publicName] as string,
-      currency,
-    );
   }
   for (const alias of hiddenCurrencies.values()) {
     delete row[alias];
@@ -52,48 +52,41 @@ function materializePortableQueryRow(
   return row;
 }
 
-/** Returns materialized rows, not a Kysely builder. */
-export async function executePortableFindMany<DB>(
+function createSelectedQuery<DB>(
   context: PortableReadContext<DB>,
-  options: PortableFindManyOptions = {},
-): Promise<Record<string, unknown>[]> {
-  const plan = compilePortableQueryPlan(context.table, options);
+  plan: PortableQueryPlan,
+) {
   const selection = compilePortableQuerySelection(
     context.dialect,
     plan.selectedFields,
   );
-  const query = createPortableReadQuery(context, options).select(
+  const query = createPortableReadQuery(context, plan).select(
     selection.expressions,
   );
+  return { selection, query };
+}
+
+/** Returns materialized rows, not a Kysely builder. */
+export async function executePortableFindMany<DB>(
+  context: PortableReadContext<DB>,
+  plan: PortableQueryPlan,
+): Promise<Record<string, unknown>[]> {
+  const { selection, query } = createSelectedQuery(context, plan);
   const rows = (await query.execute()) as Record<string, unknown>[];
-  return rows.map((row) =>
-    materializePortableQueryRow(
-      row,
-      plan.selectedFields,
-      selection.hiddenCurrencies,
-    ),
-  );
+  if (selection.monetaryFields.length === 0 && rows.every(isOrdinaryRow)) {
+    return rows;
+  }
+  return rows.map((row) => materializePortableQueryRow(row, selection));
 }
 
 export async function* streamPortableQueryRows<DB>(
   context: PortableReadContext<DB>,
-  options: PortableFindManyOptions = {},
+  plan: PortableQueryPlan,
 ): AsyncIterableIterator<Record<string, unknown>> {
-  const plan = compilePortableQueryPlan(context.table, options);
-  const selection = compilePortableQuerySelection(
-    context.dialect,
-    plan.selectedFields,
-  );
-  const query = createPortableReadQuery(context, options).select(
-    selection.expressions,
-  );
+  const { selection, query } = createSelectedQuery(context, plan);
   try {
     for await (const row of query.stream(1000)) {
-      yield materializePortableQueryRow(
-        row,
-        plan.selectedFields,
-        selection.hiddenCurrencies,
-      );
+      yield materializePortableQueryRow(row, selection);
     }
   } catch (cause: unknown) {
     if (isGtfsError(cause)) {
@@ -123,12 +116,11 @@ export async function* streamPortableQueryRows<DB>(
 
 export function createPortableReadQuery<DB>(
   context: PortableReadContext<DB>,
-  options: PortableFindManyOptions = {},
+  plan: PortableQueryPlan,
 ) {
-  const plan = compilePortableQueryPlan(context.table, options);
   const predicates = compilePortableQueryPredicates({
     context,
-    where: options.where,
+    where: plan.where,
   });
   const database = asDynamicKysely(context.database);
   let query = applyPortableQueryPredicates(

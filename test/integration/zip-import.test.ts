@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   importGtfs,
@@ -36,7 +36,7 @@ async function prepareImport(
   entries: readonly ZipFixtureEntry[],
 ) {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-zip-import-'));
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   t.after(async () => {
     sqlite.close();
     await rm(directory, { recursive: true, force: true });
@@ -75,18 +75,24 @@ for (const macosMetadata of [false, true]) {
     const { sqlite, run } = await prepareImport(t, entries);
     assert.equal((await run()).success, true);
     assert.deepEqual(
-      sqlite.prepare('select source_id, agency_id from agency').all(),
+      sqlite
+        .prepare('select source_id, agency_id from agency')
+        .all()
+        .map((row) => ({ ...row })),
       [{ source_id: 'zip', agency_id: 'FA1' }],
     );
     assert.deepEqual(
       sqlite
         .prepare('select route_id from routes order by route_id')
-        .pluck()
-        .all(),
+        .all()
+        .map((row) => row.route_id),
       ['FR1', 'FR2'],
     );
     assert.deepEqual(
-      sqlite.prepare('select id from locations order by id').pluck().all(),
+      sqlite
+        .prepare('select id from locations order by id')
+        .all()
+        .map((row) => row.id),
       ['FLOC1', 'FLOC2'],
     );
   });
@@ -137,11 +143,11 @@ for (const fixture of invalidLayouts) {
       return true;
     });
     assert.equal(
-      sqlite.prepare('select count(*) from agency').pluck().get(),
+      sqlite.prepare('select count(*) AS total from agency').get()?.total,
       0,
     );
     assert.equal(
-      sqlite.prepare('select count(*) from routes').pluck().get(),
+      sqlite.prepare('select count(*) AS total from routes').get()?.total,
       0,
     );
   });
@@ -175,6 +181,12 @@ test('public import rejects traversal before writing outside staging or importin
     'feed.zip',
     'outside.txt',
   ]);
-  assert.equal(sqlite.prepare('select count(*) from agency').pluck().get(), 0);
-  assert.equal(sqlite.prepare('select count(*) from routes').pluck().get(), 0);
+  assert.equal(
+    sqlite.prepare('select count(*) AS total from agency').get()?.total,
+    0,
+  );
+  assert.equal(
+    sqlite.prepare('select count(*) AS total from routes').get()?.total,
+    0,
+  );
 });

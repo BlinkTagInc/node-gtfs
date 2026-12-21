@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import type { Kysely } from 'kysely';
 import type { createKyselyGtfsWriter } from '../../src/database/kysely/schedule-writer.ts';
 import type { createSqliteGtfsWriter } from '../../src/database/sqlite/schedule-writer.ts';
@@ -25,7 +25,7 @@ export type SqliteWriterTakesOneNamedOptionsObject = Assert<
 export type SqliteWriterSharesOptionsWithDatabaseFilenameForErrors = Assert<
   Equal<
     Omit<SqliteArguments[0], 'databasePath'>,
-    GtfsScheduleWriterOptions<Database.Database>
+    GtfsScheduleWriterOptions<DatabaseSync>
   >
 >;
 export type KyselyWriterHasNoSchemaManagementOptions = Assert<

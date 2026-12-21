@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { Gtfs, isGtfsError } from '../../src/index.ts';
 test('repositories reject undefined filter values before SQL, including empty and missing tables', async () => {
-  let queryCount = 0;
-  const sqlite = new Database(':memory:', {
-    verbose() {
-      queryCount += 1;
-    },
-  });
+  const sqlite = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(sqlite);
   const gtfs = new Gtfs({
     database: { client: sqlite },
     extensions: ['gtfs-realtime'],
@@ -29,7 +26,7 @@ test('repositories reject undefined filter values before SQL, including empty an
           () => gtfs.schedule.routes.where(filter as never).first(),
           () => gtfs.schedule.routes.where(filter as never).count(),
         ]) {
-          queryCount = 0;
+          statements.length = 0;
           await assert.rejects(
             async () => terminal(),
             (error: unknown) => {
@@ -41,7 +38,7 @@ test('repositories reject undefined filter values before SQL, including empty an
               return true;
             },
           );
-          assert.equal(queryCount, 0);
+          assert.equal(statements.length, 0);
         }
       }
     }
@@ -51,12 +48,8 @@ test('repositories reject undefined filter values before SQL, including empty an
   }
 });
 test('GeoJSON rejects explicit undefined in the same filters as repositories before SQL', async () => {
-  let queryCount = 0;
-  const sqlite = new Database(':memory:', {
-    verbose() {
-      queryCount += 1;
-    },
-  });
+  const sqlite = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(sqlite);
   const gtfs = new Gtfs({ database: { client: sqlite } });
   try {
     for (const method of ['stops', 'shapes', 'routes'] as const) {
@@ -64,17 +57,17 @@ test('GeoJSON rejects explicit undefined in the same filters as repositories bef
         { where: undefined },
         { where: { source_id: undefined } },
       ]) {
-        queryCount = 0;
+        statements.length = 0;
         await assert.rejects(
           async () => gtfs.geojson[method](options as never),
           {
             code: 'GTFS_QUERY_INVALID',
           },
         );
-        assert.equal(queryCount, 0);
+        assert.equal(statements.length, 0);
       }
     }
-    queryCount = 0;
+    statements.length = 0;
     await assert.rejects(
       async () =>
         gtfs.geojson.stops({
@@ -86,14 +79,14 @@ test('GeoJSON rejects explicit undefined in the same filters as repositories bef
         return true;
       },
     );
-    assert.equal(queryCount, 0);
+    assert.equal(statements.length, 0);
   } finally {
     await gtfs.close();
     sqlite.close();
   }
 });
 test('omitted fields, null and scalar equality retain their distinct meanings', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: sqlite },
     sources: [{ sourceId: 'source' }],

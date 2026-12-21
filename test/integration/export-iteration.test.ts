@@ -4,24 +4,25 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 import { parse } from 'csv-parse/sync';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 
-async function prepare(t: TestContext, count: number) {
+async function prepare(t: TestContext, count: number, readBigInts = false) {
   const temporaryDirectory = await mkdtemp(
     path.join(tmpdir(), 'gtfs-export-iteration-'),
   );
   const directory = path.join(temporaryDirectory, 'export');
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:', { readBigInts });
   const gtfs = new Gtfs({
     database: { client: sqlite },
     reporting: { level: 'silent' },
   });
   t.after(async () => {
     await gtfs.close();
-    if (sqlite.open) {
+    if (sqlite.isOpen) {
       sqlite.close();
     }
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -43,13 +44,13 @@ async function prepare(t: TestContext, count: number) {
   return { sqlite, directory, gtfs };
 }
 
-function observeStopIteration(t: TestContext, sqlite: Database.Database) {
+function observeStopIteration(t: TestContext, sqlite: DatabaseSync) {
   const counts = { discovery: 0, records: 0, openIterators: 0 };
   const prepare = sqlite.prepare;
   t.mock.method(
     sqlite,
     'prepare',
-    function (this: Database.Database, query: string) {
+    function (this: DatabaseSync, query: string) {
       const statement = prepare.call(this, query);
       if (query.includes('from "stops"') && !query.includes('limit')) {
         t.mock.method(statement, 'all', () =>
@@ -59,7 +60,7 @@ function observeStopIteration(t: TestContext, sqlite: Database.Database) {
         t.mock.method(
           statement,
           'iterate',
-          function* (this: Database.Statement, ...parameters: unknown[]) {
+          function* (this: StatementSync, ...parameters: unknown[]) {
             counts.openIterators += 1;
             try {
               for (const row of Reflect.apply(iterate, this, parameters)) {
@@ -102,7 +103,7 @@ for (const adapter of ['native', 'kysely'] as const) {
     const counts = observeStopIteration(t, sqlite);
     let transformed = 0;
     const portable = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
       plugins: [
         {
           transformQuery: ({ node }) => node,
@@ -170,7 +171,7 @@ for (const adapter of ['native', 'kysely'] as const) {
         openIterators: 0,
       });
       assert.equal(transformed, adapter === 'native' ? 0 : 1002);
-      assert.equal(sqlite.open, true);
+      assert.equal(sqlite.isOpen, true);
       sqlite.exec('drop table stops');
     } finally {
       await gtfs.close();
@@ -179,7 +180,7 @@ for (const adapter of ['native', 'kysely'] as const) {
   });
 
   test(`${adapter} export aligns omitted agency IDs and exact money with CSV headers`, async (t) => {
-    const { sqlite, directory } = await prepare(t, 1);
+    const { sqlite, directory } = await prepare(t, 1, true);
     sqlite.exec(`
       insert into routes(source_id, route_id, route_short_name, route_type, _unknown_fields)
       values ('north', 'route', 'R', 3, '{"agency_id":"hidden","extra":"last"}');
@@ -189,9 +190,8 @@ for (const adapter of ['native', 'kysely'] as const) {
              ('north', 'bhd', 1, 'BHD', 0),
              ('north', 'zero', 0, 'USD', 0);
     `);
-    sqlite.defaultSafeIntegers(true);
     const portable = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const gtfs = new Gtfs({
       database: { client: adapter === 'native' ? sqlite : portable },
@@ -226,7 +226,7 @@ for (const adapter of ['native', 'kysely'] as const) {
           zero: ['0.00', 'USD', '0'],
         },
       );
-      assert.equal(sqlite.open, true);
+      assert.equal(sqlite.isOpen, true);
     } finally {
       await gtfs.close();
       await portable.destroy();
@@ -293,11 +293,11 @@ test('native export backpressure and destination failure release the cursor and 
 test('native discovery still rejects malformed non-null extras and releases its cursor', async (t) => {
   const { sqlite, directory, gtfs } = await prepare(t, 3);
   // Simulate externally damaged storage; normal schema writes reject malformed JSON.
-  sqlite.pragma('ignore_check_constraints = ON');
+  sqlite.exec('PRAGMA ignore_check_constraints = ON');
   sqlite.exec(
     `update stops set _unknown_fields = '[' where stop_id = '000003'`,
   );
-  sqlite.pragma('ignore_check_constraints = OFF');
+  sqlite.exec('PRAGMA ignore_check_constraints = OFF');
   const counts = observeStopIteration(t, sqlite);
   await assert.rejects(
     gtfs.export({ outputDirectory: directory }),

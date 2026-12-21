@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { parse } from 'csv-parse/sync';
 
 import {
@@ -24,7 +24,7 @@ const fixturePath = fileURLToPath(
   new URL('../fixtures/export-fidelity', import.meta.url),
 );
 
-async function importFixture(database: Database.Database): Promise<void> {
+async function importFixture(database: DatabaseSync): Promise<void> {
   await importGtfs({
     database: { client: database },
     sources: [
@@ -76,7 +76,7 @@ for (const api of ['standalone', 'instance'] as const) {
         path.join(tmpdir(), 'gtfs-export-fidelity-'),
       );
       const outputDirectory = path.join(temporaryDirectory, 'export');
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
 
       try {
         await importFixture(database);
@@ -243,7 +243,7 @@ for (const api of ['standalone', 'instance'] as const) {
         path.join(tmpdir(), 'gtfs-export-failure-'),
       );
       const outputDirectory = path.join(temporaryDirectory, 'export');
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       let failureInjected = false;
       const reporter = (event: GtfsReportEvent): void => {
         if (

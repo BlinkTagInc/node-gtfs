@@ -1,29 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { importGtfs } from '../../src/index.ts';
 import { refreshSqliteTripStatistics } from '../../src/database/sqlite/trip-statistics.ts';
 import { refreshKyselySqliteTripStatistics } from '../../src/database/kysely/trip-statistics.ts';
 
 for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter} refreshes exact trip statistics on import, replacement and removal without changing caller settings`, async (t) => {
-    const statements: string[] = [];
-    const native = new Database(':memory:', {
-      verbose: (statement) => statements.push(String(statement)),
-    });
+    const native = new DatabaseSync(':memory:');
+    const statements = recordSqliteStatements(native);
     const kysely = new Kysely({
-      dialect: new SqliteDialect({ database: native }),
+      dialect: createSqliteDialect(native),
     });
     t.after(() => kysely.destroy());
     const directory = await mkdtemp(
       path.join(tmpdir(), 'gtfs-trip-statistics-'),
     );
     t.after(() => rm(directory, { recursive: true, force: true }));
-    native.pragma('analysis_limit = 7');
+    native.exec('PRAGMA analysis_limit = 7');
     const client = adapter === 'native' ? native : kysely;
     const importSource = (sourceId: string) =>
       importGtfs({
@@ -55,12 +55,14 @@ for (const adapter of ['native', 'kysely'] as const) {
         .prepare(
           "SELECT stat FROM sqlite_stat1 WHERE tbl = 'trips' AND idx = 'sqlite_autoindex_trips_1'",
         )
-        .pluck()
-        .get();
+        .get()?.stat;
     await writeTrips(4000);
     assert.equal((await importSource('a')).success, true);
     assert.equal(statistics(), '4000 4000 1');
-    assert.equal(native.pragma('analysis_limit', { simple: true }), 7);
+    assert.equal(
+      native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+      7,
+    );
     assert.equal((await importSource('b')).success, true);
     assert.equal(statistics(), '8000 4000 1');
     await writeTrips(2000);
@@ -77,9 +79,8 @@ for (const adapter of ['native', 'kysely'] as const) {
     );
     assert.equal(
       native
-        .prepare("SELECT count(*) FROM trips WHERE source_id = 'b'")
-        .pluck()
-        .get(),
+        .prepare("SELECT count(*) AS total FROM trips WHERE source_id = 'b'")
+        .get()?.total,
       4000,
     );
     await rm(path.join(directory, 'trips.txt'));
@@ -107,16 +108,19 @@ for (const adapter of ['native', 'kysely'] as const) {
       before,
     );
     assert.equal(statistics(), '4000 4000 1');
-    assert.equal(native.pragma('analysis_limit', { simple: true }), 7);
+    assert.equal(
+      native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+      7,
+    );
   });
 
   test(`${adapter} restores the analysis limit if statistics refresh fails`, async (t) => {
-    const native = new Database(':memory:');
+    const native = new DatabaseSync(':memory:');
     const kysely = new Kysely({
-      dialect: new SqliteDialect({ database: native }),
+      dialect: createSqliteDialect(native),
     });
     t.after(() => kysely.destroy());
-    native.pragma('analysis_limit = 19');
+    native.exec('PRAGMA analysis_limit = 19');
     if (adapter === 'native') {
       assert.throws(() => refreshSqliteTripStatistics(native), /no such table/);
     } else {
@@ -125,20 +129,23 @@ for (const adapter of ['native', 'kysely'] as const) {
         /no such table/,
       );
     }
-    assert.equal(native.pragma('analysis_limit', { simple: true }), 19);
+    assert.equal(
+      native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+      19,
+    );
   });
 }
 
 test('Kysely statistics refresh respects caller transaction rollback and preserves unrelated statistics', async (t) => {
-  const native = new Database(':memory:');
+  const native = new DatabaseSync(':memory:');
   const kysely = new Kysely({
-    dialect: new SqliteDialect({ database: native }),
+    dialect: createSqliteDialect(native),
   });
   t.after(() => kysely.destroy());
   native.exec(
     "CREATE TABLE trips(source_id TEXT, trip_id TEXT, PRIMARY KEY(source_id,trip_id)); CREATE TABLE other(id INTEGER PRIMARY KEY); INSERT INTO other VALUES (1); INSERT INTO trips VALUES ('a','t'); ANALYZE",
   );
-  native.pragma('analysis_limit = 13');
+  native.exec('PRAGMA analysis_limit = 13');
   const before = native
     .prepare('SELECT * FROM sqlite_stat1 ORDER BY tbl,idx')
     .all();
@@ -150,15 +157,17 @@ test('Kysely statistics refresh respects caller transaction rollback and preserv
       assert.equal(
         native
           .prepare("SELECT stat FROM sqlite_stat1 WHERE tbl = 'trips'")
-          .pluck()
-          .get(),
+          .get()?.stat,
         '2 2 1',
       );
       assert.deepEqual(
         native.prepare("SELECT * FROM sqlite_stat1 WHERE tbl = 'other'").all(),
         before.filter((row) => (row as { tbl: string }).tbl === 'other'),
       );
-      assert.equal(native.pragma('analysis_limit', { simple: true }), 13);
+      assert.equal(
+        native.prepare('PRAGMA analysis_limit').get()?.analysis_limit,
+        13,
+      );
       throw failure;
     }),
     (error) => error === failure,
@@ -167,5 +176,8 @@ test('Kysely statistics refresh respects caller transaction rollback and preserv
     native.prepare('SELECT * FROM sqlite_stat1 ORDER BY tbl,idx').all(),
     before,
   );
-  assert.equal(native.prepare('SELECT count(*) FROM trips').pluck().get(), 1);
+  assert.equal(
+    native.prepare('SELECT count(*) AS total FROM trips').get()?.total,
+    1,
+  );
 });

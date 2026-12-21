@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 
 import {
@@ -18,7 +18,7 @@ for (const kind of ['schedule', 'realtime'] as const) {
       `${kind} rejects oversized ${transport} HTTP bodies without changing existing data`,
       { timeout: 10_000 },
       async (t) => {
-        const database = new Database(':memory:');
+        const database = new DatabaseSync(':memory:');
         t.after(() => database.close());
         const data = Buffer.alloc(2048, 65);
         let requests = 0;

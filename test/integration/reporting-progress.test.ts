@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   GtfsErrorCode,
@@ -18,7 +18,7 @@ for (const sourceId of ['default', 'metro']) {
   for (const useDirectImport of [false, true]) {
     test(`announces replacement for ${sourceId} before ${useDirectImport ? 'direct import' : 'preparation'} without deleting early`, async (t) => {
       const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-replacement-'));
-      const client = new Database(':memory:');
+      const client = new DatabaseSync(':memory:');
       t.after(async () => {
         client.close();
         await rm(directory, { recursive: true, force: true });
@@ -54,7 +54,8 @@ for (const sourceId of ['default', 'metro']) {
                 event.message.includes('will be replaced')
               ) {
                 assert.equal(
-                  client.prepare('SELECT stop_name FROM stops').pluck().get(),
+                  client.prepare('SELECT stop_name FROM stops').get()
+                    ?.stop_name,
                   'Original',
                 );
               }
@@ -144,7 +145,7 @@ for (const sourceId of ['default', 'metro']) {
           events.findIndex((event) => event.message === 'Importing GTFS files'),
       );
       assert.equal(
-        client.prepare('SELECT stop_name FROM stops').pluck().get(),
+        client.prepare('SELECT stop_name FROM stops').get()?.stop_name,
         'Replacement',
       );
       events.length = 0;
@@ -160,7 +161,7 @@ for (const sourceId of ['default', 'metro']) {
         !events.some((event) => event.message.startsWith('Deleted existing')),
       );
       assert.equal(
-        client.prepare('SELECT stop_name FROM stops').pluck().get(),
+        client.prepare('SELECT stop_name FROM stops').get()?.stop_name,
         'Replacement',
       );
       client.exec('DROP TRIGGER fail_delete');
@@ -177,7 +178,7 @@ for (const sourceId of ['default', 'metro']) {
         ),
       );
       assert.equal(
-        client.prepare('SELECT stop_name FROM stops').pluck().get(),
+        client.prepare('SELECT stop_name FROM stops').get()?.stop_name,
         'Replacement',
       );
     });

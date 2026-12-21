@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   importGtfs,
   refreshGtfsRealtime,
@@ -12,7 +12,7 @@ import {
 for (const kind of ['schedule', 'realtime'] as const) {
   for (const failure of ['http', 'redirect'] as const) {
     test(`${kind} redacts signed URLs in ${failure} errors and reporting, not requests`, async (t) => {
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(() => database.close());
       const events: GtfsReportEvent[] = [];
       const url =

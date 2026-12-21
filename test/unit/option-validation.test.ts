@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs } from '../../src/instance.ts';
 import {
   resolveGtfsConfig,
@@ -152,7 +153,7 @@ describe('shared runtime option validation', () => {
   });
   test('uses identical reporting validation for configuration and standalone cleanup', (t) => {
     const database = new Kysely({
-      dialect: new SqliteDialect({ database: new Database(':memory:') }),
+      dialect: createSqliteDialect(new DatabaseSync(':memory:')),
     });
     t.after(() => database.destroy());
     for (const reporting of [

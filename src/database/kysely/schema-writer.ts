@@ -5,8 +5,13 @@ import {
   type Kysely,
 } from 'kysely';
 
+import {
+  sqliteTableStatements,
+  planSqliteIndexes,
+} from '../sqlite/schema-sql.ts';
+import { runKyselyTransaction } from './transaction.ts';
 import { inspectKyselyGtfsStoragePlan } from './schema-inspector.ts';
-import { assertGtfsSchemaOptions } from '../schema-options.ts';
+import { resolveGtfsSchemaPlan } from '../schema-options.ts';
 import type {
   GtfsSchemaInspection,
   GtfsSchemaLifecycleOptions,
@@ -17,7 +22,6 @@ import {
   type GtfsDatabaseDialect,
 } from '../dialects.ts';
 import {
-  createGtfsStoragePlan,
   type GtfsStorageColumnCheckPlan,
   type GtfsStorageColumnPlan,
   type GtfsStorageIndexPlan,
@@ -32,7 +36,6 @@ export interface GtfsKyselySchemaOptions<
 > extends GtfsSchemaLifecycleOptions {
   /** Caller-owned Kysely instance. */
   readonly database: Kysely<DB>;
-  readonly dialect: GtfsDatabaseDialect;
 }
 
 function columnDataType(
@@ -212,14 +215,11 @@ async function createIndex(
 export async function createKyselyGtfsTables<DB>(
   options: GtfsKyselySchemaOptions<DB>,
 ): Promise<GtfsSchemaInspection> {
-  assertGtfsSchemaOptions(options, {
+  const plan = resolveGtfsSchemaPlan(options, {
     method: 'createKyselyGtfsTables()',
-    dialect: 'kysely',
+    driver: 'kysely',
   });
-  return applyKyselyGtfsTablePlan(
-    options.database,
-    createGtfsStoragePlan(options),
-  );
+  return applyKyselyGtfsTablePlan(options.database, plan);
 }
 
 /** @internal Applies the table phase of an already-compiled storage plan. */
@@ -232,7 +232,10 @@ export async function applyKyselyGtfsTablePlan<DB>(
     const preflight = await inspectKyselyGtfsStoragePlan(database, plan, {
       includeIndexes: false,
     });
-    if (preflight.tableIssues.some(({ missingTable }) => !missingTable)) {
+    if (
+      preflight.compatible ||
+      preflight.tableIssues.some(({ missingTable }) => !missingTable)
+    ) {
       return preflight;
     }
   }
@@ -248,7 +251,16 @@ export async function applyKyselyGtfsTablePlan<DB>(
     });
   }
 
-  if (plan.mode !== 'validate') {
+  if (plan.dialect === 'sqlite' && plan.mode !== 'validate') {
+    const mode = plan.mode;
+    await runKyselyTransaction(database, async (transaction) => {
+      for (const tablePlan of plan.tables) {
+        for (const statement of sqliteTableStatements(tablePlan, mode)) {
+          await sql.raw(statement).execute(transaction);
+        }
+      }
+    });
+  } else if (plan.mode !== 'validate') {
     for (const tablePlan of plan.tables) {
       await createTable({
         database: dynamicDatabase,
@@ -267,14 +279,11 @@ export async function applyKyselyGtfsTablePlan<DB>(
 export async function createKyselyGtfsIndexes<DB>(
   options: GtfsKyselySchemaOptions<DB>,
 ): Promise<GtfsSchemaInspection> {
-  assertGtfsSchemaOptions(options, {
+  const plan = resolveGtfsSchemaPlan(options, {
     method: 'createKyselyGtfsIndexes()',
-    dialect: 'kysely',
+    driver: 'kysely',
   });
-  return applyKyselyGtfsIndexPlan(
-    options.database,
-    createGtfsStoragePlan(options),
-  );
+  return applyKyselyGtfsIndexPlan(options.database, plan);
 }
 
 /** @internal Applies the index phase of an already-compiled storage plan. */
@@ -297,13 +306,35 @@ export async function applyKyselyGtfsIndexPlan<DB>(
   if (plan.mode !== 'validate') {
     let createdIndexes = false;
     for (const tablePlan of plan.tables) {
-      for (const indexPlan of tablePlan.indexes) {
-        if (!missingIndexNames || missingIndexNames.has(indexPlan.name)) {
-          if (!createdIndexes) {
-            onCreateIndexes?.();
-          }
+      const indexes = tablePlan.indexes.filter(
+        ({ name }) => !missingIndexNames || missingIndexNames.has(name),
+      );
+      if (indexes.length === 0) {
+        continue;
+      }
+      if (!createdIndexes) {
+        onCreateIndexes?.();
+        createdIndexes = true;
+      }
+      if (plan.dialect === 'sqlite') {
+        const { countsSql, statements } = planSqliteIndexes(
+          tablePlan.table.tableName,
+          indexes,
+          plan.mode === 'ensure',
+        );
+        const counts = countsSql
+          ? (
+              await sql
+                .raw<Record<string, unknown>>(countsSql)
+                .execute(database)
+            ).rows[0]
+          : undefined;
+        for (const statement of statements(counts)) {
+          await sql.raw(statement).execute(database);
+        }
+      } else {
+        for (const indexPlan of indexes) {
           await createIndex(dynamicDatabase, tablePlan, indexPlan);
-          createdIndexes = true;
         }
       }
     }

@@ -1,6 +1,6 @@
-import type Database from 'better-sqlite3';
-import type { Kysely } from 'kysely';
-
+import type { InitializedGtfsConnection } from './connection.ts';
+import { inspectSqliteGtfsStoragePlan } from './sqlite/schema-inspector.ts';
+import { inspectKyselyGtfsStoragePlan } from './kysely/schema-inspector.ts';
 import {
   applyKyselyGtfsIndexPlan,
   applyKyselyGtfsTablePlan,
@@ -15,40 +15,41 @@ import {
 } from './sqlite/schema-writer.ts';
 import type { GtfsStoragePlan } from './storage/plan.ts';
 
-export async function executeGtfsSchemaPlan<DB>(options: {
-  database: Kysely<DB>;
-  sqlite: Database.Database | null;
-  storagePlan: GtfsStoragePlan;
-}): Promise<GtfsSchemaInspection> {
-  const { database, sqlite, storagePlan } = options;
-  const context = {
-    database: sqlite ?? database,
-    dialect: storagePlan.dialect,
-  };
-  if (sqlite !== null) {
-    const tableInspection = applySqliteGtfsTablePlan(sqlite, storagePlan);
-    if (storagePlan.mode === 'validate') {
-      return tableInspection;
+export async function executeGtfsSchemaPlan<DB>(
+  connection: InitializedGtfsConnection<DB>,
+  plan: GtfsStoragePlan,
+  { requireCompatible = false } = {},
+): Promise<GtfsSchemaInspection> {
+  const { database, sqlite, dialect } = connection;
+  const context = { database: sqlite ?? database, dialect };
+  // Check the complete schema once on the common no-op path. Importers
+  // still run the table and index phases separately around bulk writes.
+  if (plan.mode !== 'recreate') {
+    const inspection =
+      sqlite === null
+        ? await inspectKyselyGtfsStoragePlan(database, plan, {
+            includeIndexes: true,
+          })
+        : inspectSqliteGtfsStoragePlan(sqlite, plan, { includeIndexes: true });
+    if (plan.mode === 'validate' || inspection.compatible) {
+      if (requireCompatible) {
+        await assertCompatibleGtfsSchema(inspection, context);
+      }
+      return inspection;
     }
-    if (storagePlan.mode === 'ensure') {
-      await assertCompatibleGtfsSchema(tableInspection, context);
-    }
-    const inspection = applySqliteGtfsIndexPlan(sqlite, storagePlan);
-    if (storagePlan.mode === 'ensure') {
-      await assertCompatibleGtfsSchema(inspection, context);
-    }
-    return inspection;
   }
-
-  const tableInspection = await applyKyselyGtfsTablePlan(database, storagePlan);
-  if (storagePlan.mode === 'validate') {
-    return tableInspection;
+  const tables =
+    sqlite === null
+      ? await applyKyselyGtfsTablePlan(database, plan)
+      : applySqliteGtfsTablePlan(sqlite, plan);
+  if (plan.mode === 'ensure') {
+    await assertCompatibleGtfsSchema(tables, context);
   }
-  if (storagePlan.mode === 'ensure') {
-    await assertCompatibleGtfsSchema(tableInspection, context);
-  }
-  const inspection = await applyKyselyGtfsIndexPlan(database, storagePlan);
-  if (storagePlan.mode === 'ensure') {
+  const inspection =
+    sqlite === null
+      ? await applyKyselyGtfsIndexPlan(database, plan)
+      : applySqliteGtfsIndexPlan(sqlite, plan);
+  if (plan.mode === 'ensure') {
     await assertCompatibleGtfsSchema(inspection, context);
   }
   return inspection;

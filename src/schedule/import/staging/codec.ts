@@ -111,7 +111,7 @@ export function encodeGtfsWorkingBatch({
 export function* decodeGtfsWorkingBatch<
   Row extends NormalizedImportRow = NormalizedImportRow,
   Position extends GtfsSourcePosition = GtfsSourcePosition,
->(payload: Buffer): Generator<WorkingRecord<Row, Position>> {
+>(payload: Uint8Array): Generator<WorkingRecord<Row, Position>> {
   const stored = deserialize(payload) as EncodedWorkingBatch;
   const positionWidth = stored.positionKind === 'csv' ? 2 : 1;
   // Cloning the complete shape avoids wide dictionary-mode rows and

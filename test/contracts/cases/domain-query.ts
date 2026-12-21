@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Kysely, sql } from 'kysely';
+import { sql } from 'kysely';
 import { Gtfs, type GtfsDatabaseConfig } from '../../../src/index.ts';
 
 export async function verifyDomainQueries(
@@ -78,7 +78,7 @@ export async function verifyDomainQueries(
                 stop_id: stop,
                 arrival_time: time,
                 departure_time: '26:00:00',
-                ...(!(database.client instanceof Kysely)
+                ...(gtfs.database.dialect === 'sqlite'
                   ? {}
                   : {
                       arrival_service_day_seconds: seconds,

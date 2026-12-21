@@ -1,19 +1,21 @@
 import { sql, type Kysely } from 'kysely';
-import { assertGtfsSchemaOptions } from '../schema-options.ts';
+import { resolveGtfsSchemaPlan } from '../schema-options.ts';
 import { assertTodsDatabaseVersion } from '../tods-version-policy.ts';
 import {
   groupPhysicalIndexes,
   type PhysicalIndexColumn,
 } from '../index-metadata.ts';
-import { SQLITE_INDEX_METADATA_SQL } from '../sqlite/metadata.ts';
+import {
+  SQLITE_INDEX_METADATA_SQL,
+  groupSqliteColumns,
+  sqliteColumnMetadataSql,
+  type SqliteColumnMetadata,
+} from '../sqlite/metadata.ts';
 
 import type { GtfsSchemaInspection } from '../schema-lifecycle.ts';
 import type { GtfsDatabaseDialect } from '../dialects.ts';
 import type { GtfsExtensionSelection } from '../../schema/extensions.ts';
-import {
-  createGtfsStoragePlan,
-  type GtfsStoragePlan,
-} from '../storage/plan.ts';
+import type { GtfsStoragePlan } from '../storage/plan.ts';
 import {
   compareGtfsStoragePlan,
   type GtfsPhysicalIndexMetadata,
@@ -46,6 +48,35 @@ async function getIndexes<DB>(
           order by table_name, index_name, seq_in_index`;
   const result = await query.execute(database);
   return groupPhysicalIndexes(result.rows);
+}
+
+interface CheckRow {
+  table_name: string;
+  expression: string;
+}
+
+async function getTableChecks<DB>(
+  database: Kysely<DB>,
+  dialect: 'mysql' | 'postgres',
+): Promise<Map<string, string[]>> {
+  const query =
+    dialect === 'postgres'
+      ? sql<CheckRow>`select t.relname as table_name, pg_get_expr(c.conbin, c.conrelid) as expression
+        from pg_constraint c join pg_class t on t.oid = c.conrelid
+        where c.contype = 'c' and t.relnamespace = current_schema()::regnamespace`
+      : sql<CheckRow>`select t.table_name as table_name, c.check_clause as expression
+        from information_schema.table_constraints t
+        join information_schema.check_constraints c
+          on c.constraint_schema = t.constraint_schema and c.constraint_name = t.constraint_name
+        where t.table_schema = database() and t.constraint_type = 'CHECK' and t.enforced = 'YES'`;
+  const checks = new Map<string, string[]>();
+  for (const { table_name, expression } of (await query.execute(database))
+    .rows) {
+    const expressions = checks.get(table_name) ?? [];
+    expressions.push(expression);
+    checks.set(table_name, expressions);
+  }
+  return checks;
 }
 
 async function getColumnExpressions<DB>(
@@ -83,17 +114,13 @@ export async function inspectKyselyGtfsSchema<DB>(
   options: Readonly<{
     database: Kysely<DB>;
     includeIndexes?: boolean;
-    dialect: GtfsDatabaseDialect;
     extensions?: GtfsExtensionSelection;
   }>,
 ): Promise<GtfsSchemaInspection> {
-  assertGtfsSchemaOptions(options, {
+  const plan = resolveGtfsSchemaPlan(options, {
     method: 'inspectKyselyGtfsSchema()',
-    dialect: 'kysely',
+    driver: 'kysely',
     inspection: true,
-  });
-  const plan = createGtfsStoragePlan({
-    ...options,
   });
   return inspectKyselyGtfsStoragePlan(options.database, plan, {
     includeIndexes: options.includeIndexes ?? false,
@@ -109,15 +136,13 @@ export async function inspectKyselyGtfsStoragePlan<DB>(
   const metadata = await readKyselyPhysicalSchemaMetadata(
     database,
     plan.dialect,
+    { columnTableNames: plan.tables.map(({ table }) => table.tableName) },
   );
   assertTodsDatabaseVersion(
     plan,
     metadata.tables.map(({ name }) => name),
   );
-  return compareGtfsStoragePlan(plan, metadata, {
-    includeIndexes: options.includeIndexes,
-    databaseGeneratesServiceTimeColumns: false,
-  });
+  return compareGtfsStoragePlan(plan, metadata, options);
 }
 
 export async function readKyselyPhysicalSchemaMetadata<DB>(
@@ -131,51 +156,16 @@ export async function readKyselyPhysicalSchemaMetadata<DB>(
   } = {},
 ): Promise<GtfsPhysicalSchemaMetadata> {
   if (dialect === 'sqlite') {
-    const columnTableName =
-      options.columnTableNames === undefined
-        ? sql`tables.name`
-        : options.columnTableNames.length === 0
-          ? sql`null`
-          : sql`case when tables.name in (${sql.join(options.columnTableNames)}) then tables.name end`;
-    const result = await sql<{
-      table_name: string;
-      column_name: string | null;
-      data_type: string;
-      not_null: 0 | 1;
-      default_value: unknown;
-      hidden: 0 | 1 | 2 | 3;
-    }>`select tables.name as table_name,
-              columns.name as column_name,
-              columns.type as data_type,
-              columns."notnull" as not_null,
-              columns.dflt_value as default_value,
-              columns.hidden
-          from sqlite_master as tables
-          left join pragma_table_xinfo(${columnTableName}) as columns on true
-          where tables.type = 'table'
-          order by tables.name, columns.cid`.execute(database);
-    const tables = new Map<
-      string,
-      GtfsPhysicalSchemaMetadata['tables'][number]['columns'][number][]
-    >();
-    for (const column of result.rows) {
-      const columns = tables.get(column.table_name) ?? [];
-      tables.set(column.table_name, columns);
-      if (column.column_name === null) {
-        continue;
-      }
-      columns.push({
-        name: column.column_name,
-        dataType: column.data_type,
-        nullable: column.not_null === 0,
-        hasDefaultValue: column.default_value !== null,
-        defaultExpression:
-          column.default_value === null ? null : String(column.default_value),
-        generated: column.hidden === 2 || column.hidden === 3,
-      });
-    }
+    const result = await sql
+      .raw<SqliteColumnMetadata>(
+        sqliteColumnMetadataSql(
+          options.columnTableNames,
+          options.includeColumnExpressions,
+        ),
+      )
+      .execute(database);
     return {
-      tables: [...tables].map(([name, columns]) => ({ name, columns })),
+      tables: groupSqliteColumns(result.rows),
       indexes:
         options.includeIndexes === false
           ? []
@@ -190,9 +180,14 @@ export async function readKyselyPhysicalSchemaMetadata<DB>(
     options.includeColumnExpressions === false
       ? undefined
       : await getColumnExpressions(database, dialect);
+  const checks =
+    options.includeColumnExpressions === false
+      ? undefined
+      : await getTableChecks(database, dialect);
   return {
     tables: metadata.map((table) => ({
       name: table.name,
+      checks: checks?.get(table.name) ?? [],
       columns: table.columns.map((column) => ({
         name: column.name,
         dataType: column.dataType,

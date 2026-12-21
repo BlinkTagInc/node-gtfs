@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Kysely } from 'kysely';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { verifyAggregateAndFieldReferenceIntegration } from '../contracts/cases/repository-aggregate.ts';
 import { createDummyDialect } from '../helpers/kysely-dialect.ts';
@@ -14,7 +14,7 @@ import {
 } from '../helpers/advanced-summary-recipes.ts';
 
 test('advanced summary recipes execute with the native SQLite adapter', async () => {
-  const client = new Database(':memory:');
+  const client = new DatabaseSync(':memory:');
   try {
     await verifyAggregateAndFieldReferenceIntegration({ client });
   } finally {

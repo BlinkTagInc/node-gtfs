@@ -18,8 +18,8 @@ import { verifyAggregateAndFieldReferenceIntegration } from './cases/repository-
 
 databaseContract(
   'distinguishes disabled, missing, and empty repositories',
-  async ({ db, dialect, queryCount }) => {
-    await verifyExtensionRepositoryStateMatrix(db, dialect, queryCount);
+  async ({ db, queryCount }) => {
+    await verifyExtensionRepositoryStateMatrix(db, queryCount);
   },
 );
 databaseContract(

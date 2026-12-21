@@ -10,7 +10,7 @@ import {
 } from '../contracts/cases/keyed-relationship.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Kysely } from 'kysely';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { verifyMonetarySqlFilters } from '../contracts/cases/monetary-filter.ts';
@@ -39,7 +39,7 @@ for (const [name, verify] of [
   ['text predicate', verifyTextFilterIntegration],
 ] as const) {
   test(`typed SQL ${name} recipes execute with native SQLite`, async () => {
-    const client = new Database(':memory:');
+    const client = new DatabaseSync(':memory:');
     try {
       await verify({ client });
     } finally {

@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 
 async function fixture(
@@ -13,11 +14,11 @@ async function fixture(
 ) {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-schema-lifetime-'));
   const filename = path.join(directory, 'transit.sqlite');
-  const admin = new Database(filename);
-  const native = mode === 'owned' ? undefined : new Database(filename);
+  const admin = new DatabaseSync(filename);
+  const native = mode === 'owned' ? undefined : new DatabaseSync(filename);
   const kysely =
     mode === 'borrowed-kysely' && native
-      ? new Kysely({ dialect: new SqliteDialect({ database: native }) })
+      ? new Kysely({ dialect: createSqliteDialect(native) })
       : undefined;
   const gtfs = new Gtfs({
     database: native ? { client: kysely ?? native } : { path: filename },
@@ -106,7 +107,7 @@ for (const mode of ['owned', 'borrowed-native', 'borrowed-kysely'] as const) {
     const writerClient =
       mode === 'borrowed-kysely'
         ? new Kysely({
-            dialect: new SqliteDialect({ database: new Database(filename) }),
+            dialect: createSqliteDialect(new DatabaseSync(filename)),
           })
         : undefined;
     const writer = new Gtfs({
@@ -153,9 +154,13 @@ for (const mode of ['owned', 'borrowed-native', 'borrowed-kysely'] as const) {
       });
       await writer.schema.ensure();
       assert.deepEqual(await routes.all(), []);
-      assert.deepEqual(admin.prepare('SELECT * FROM application_data').all(), [
-        { id: 1 },
-      ]);
+      assert.deepEqual(
+        admin
+          .prepare('SELECT * FROM application_data')
+          .all()
+          .map((row) => ({ ...row })),
+        [{ id: 1 }],
+      );
     } finally {
       await writer.close();
       if (writerClient) {

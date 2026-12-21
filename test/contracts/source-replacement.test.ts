@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   databaseContract,
   openContractDatabase,
@@ -15,7 +15,7 @@ databaseContract(
   },
 );
 test('native SQLite isolates imported sources in queries and exports', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     await verifySourceIsolationIntegration({ client: db });
   } finally {

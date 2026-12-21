@@ -10,7 +10,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import config from '../helpers/test-config.ts';
 import {
@@ -32,11 +32,11 @@ const scheduleFixture = readFileSync(scheduleSourcesLocal[0].schedule.path);
 
 describe('importGtfs():', () => {
   describe('Download and import from different GTFS sources', () => {
-    let sqlite: Database.Database;
+    let sqlite: DatabaseSync;
     let operationConfig: GtfsImportOptions;
 
     beforeEach(() => {
-      sqlite = new Database(':memory:');
+      sqlite = new DatabaseSync(':memory:');
       operationConfig = {
         ...config,
         extensions: [],
@@ -218,7 +218,7 @@ describe('importGtfs():', () => {
   describe('Verify data imported into database', () => {
     const temporaryDir = mkdtempSync(path.join(tmpdir(), 'gtfs-import-test-'));
     let countData: Record<string, number> = {};
-    let sqlite: Database.Database;
+    let sqlite: DatabaseSync;
 
     before(async () => {
       await recreateFixtureDirectory(temporaryDir);
@@ -228,7 +228,7 @@ describe('importGtfs():', () => {
       );
       countData = await countFeedInventory(temporaryDir, scheduleManifest);
 
-      sqlite = new Database(':memory:');
+      sqlite = new DatabaseSync(':memory:');
       await importGtfs({
         ...config,
         extensions: [],
@@ -245,7 +245,8 @@ describe('importGtfs():', () => {
       const importedCounts = Object.fromEntries(
         Object.keys(scheduleManifest).map((tableName) => [
           tableName,
-          sqlite.prepare(`SELECT COUNT(*) FROM "${tableName}"`).pluck().get(),
+          sqlite.prepare(`SELECT COUNT(*) AS total FROM "${tableName}"`).get()
+            ?.total,
         ]),
       );
       assert.deepEqual(importedCounts, countData);

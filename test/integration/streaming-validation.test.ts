@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { defineGtfsTable } from '../../src/schema/define-table.ts';
@@ -223,7 +223,7 @@ test('GeoJSON duplicate notices identify features rather than CSV rows', async (
 test('strict validation rejects before preparing any source deletion', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-strict-staging-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const filename = path.join(directory, 'stops.txt');
   await writeFile(filename, 'stop_id,stop_lat\nold,0\n');
@@ -268,7 +268,10 @@ test('strict validation rejects before preparing any source deletion', async (t)
     [],
   );
   assert.deepEqual(
-    database.prepare('SELECT stop_id, stop_lat FROM stops').all(),
+    database
+      .prepare('SELECT stop_id, stop_lat FROM stops')
+      .all()
+      .map((row) => ({ ...row })),
     [{ stop_id: 'old', stop_lat: 0 }],
   );
 });
@@ -469,17 +472,13 @@ test('temporary validation stores close and are removed on success, strict rejec
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-staging-cleanup-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const closed: string[] = [];
-  const close = Database.prototype.close;
-  t.mock.method(
-    Database.prototype,
-    'close',
-    function (this: Database.Database) {
-      if (path.basename(this.name) === 'records.sqlite') {
-        closed.push(path.dirname(this.name));
-      }
-      return close.call(this);
-    },
-  );
+  const close = DatabaseSync.prototype.close;
+  t.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+    if (path.basename(this.location() ?? ':memory:') === 'records.sqlite') {
+      closed.push(path.dirname(this.location() ?? ':memory:'));
+    }
+    return close.call(this);
+  });
   for (const contents of [
     'id,time\n1,09:00:00\n',
     'id,time\n1,invalid\n',
@@ -514,11 +513,11 @@ test('temporary validation stores close and are removed on success, strict rejec
     path.join(directory, table.filename),
     'id,time\n1,09:00:00\n',
   );
-  const prepare = Database.prototype.prepare;
+  const prepare = DatabaseSync.prototype.prepare;
   t.mock.method(
-    Database.prototype,
+    DatabaseSync.prototype,
     'prepare',
-    function (this: Database.Database, sql: string) {
+    function (this: DatabaseSync, sql: string) {
       if (sql.startsWith('INSERT INTO records')) {
         throw new Error('Staging disk unavailable');
       }
@@ -564,7 +563,7 @@ for (const { label, recordCount, failAt, insertPrefix } of [
   test(`${label} staging write failure preserves the existing source and removes working storage`, async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-chunk-failure-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     const filename = path.join(directory, 'stops.txt');
     await writeFile(filename, 'stop_id,stop_name\nold,Original\n');
@@ -594,20 +593,20 @@ for (const { label, recordCount, failAt, insertPrefix } of [
     const writeFailure = new Error('Staging write failed');
     const temporaryDirectories = new Set<string>();
     const deletions: string[] = [];
-    const prepare = Database.prototype.prepare;
+    const prepare = DatabaseSync.prototype.prepare;
     t.mock.method(
-      Database.prototype,
+      DatabaseSync.prototype,
       'prepare',
-      function (this: Database.Database, sql: string) {
+      function (this: DatabaseSync, sql: string) {
         const statement = prepare.call(this, sql);
         if (this === database && /\bDELETE\b/i.test(sql)) {
           deletions.push(sql);
         }
         if (
-          path.basename(this.name) === 'records.sqlite' &&
+          path.basename(this.location() ?? ':memory:') === 'records.sqlite' &&
           sql.startsWith(insertPrefix)
         ) {
-          temporaryDirectories.add(path.dirname(this.name));
+          temporaryDirectories.add(path.dirname(this.location() ?? ':memory:'));
           const run = statement.run;
           t.mock.method(statement, 'run', (...args: unknown[]) => {
             writes += 1;
@@ -628,7 +627,10 @@ for (const { label, recordCount, failAt, insertPrefix } of [
     assert.equal(writes, failAt);
     assert.deepEqual(deletions, []);
     assert.deepEqual(
-      database.prepare('SELECT stop_id, stop_name FROM stops').all(),
+      database
+        .prepare('SELECT stop_id, stop_name FROM stops')
+        .all()
+        .map((row) => ({ ...row })),
       [{ stop_id: 'old', stop_name: 'Original' }],
     );
     assert.equal(temporaryDirectories.size, 1);
@@ -641,7 +643,7 @@ for (const { label, recordCount, failAt, insertPrefix } of [
 test('an import reads each CSV file once and retains staged values after the file changes', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-single-pass-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   await writeFile(
     path.join(directory, 'agency.txt'),
@@ -698,7 +700,7 @@ test('an import reads each CSV file once and retains staged values after the fil
     ],
   );
   assert.equal(
-    database.prepare('SELECT stop_name FROM stops').pluck().get(),
+    database.prepare('SELECT stop_name FROM stops').get()?.stop_name,
     'Original',
   );
 });

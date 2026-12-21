@@ -28,11 +28,9 @@ To migrate with a coding assistant, use the [application migration prompt](v4-to
    To roll back, restore that deployment and point it at its v4 database; do not
    open the v5 database with v4. Updates made only to v5 are not copied back.
 
-`schema.ensure()` creates missing tables and rejects incompatible structures;
-`schema.validate()` only inspects; `schema.recreate()` deletes and rebuilds enabled
-tables. **None migrates v4 stored data.** The `create-if-missing` name found in
-earlier v5 drafts is now `ensure`, and was not an in-place migration either.
-Recreation affects every source in the enabled tables.
+`schema.ensure()` creates missing tables and indexes and rejects incompatible
+structures. `schema.validate()` only inspects the schema. `schema.recreate()`
+deletes and rebuilds enabled tables for every source. **None migrates v4 stored data.**
 
 ## Replace globals with an instance
 
@@ -72,7 +70,15 @@ try {
 
 There is no implicit default database shared by getters. A path opens an owned
 SQLite connection, which closes with the instance. A supplied `database.client`
-is borrowed and remains open; close it separately when its owner is finished.
+is borrowed and remains open. For SQLite, pass a `DatabaseSync` from
+`node:sqlite` or a connection from `openSqliteDatabase({ path })` in
+`gtfs/sqlite`. Call `client.close()` after closing all instances that share it.
+For a Kysely client, pass the client directly as `database.client` and let
+node-GTFS infer the dialect. See [database setup](databases.md).
+
+To replace `deleteDb()`, close all connections to the disposable database
+and remove its known file path with `node:fs`.
+
 For an in-memory import followed by queries, keep the same instance open.
 Standalone `importGtfs()` requires an explicit path or client and closes any
 connection it opened before returning.

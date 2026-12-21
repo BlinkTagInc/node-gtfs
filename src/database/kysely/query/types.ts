@@ -36,6 +36,7 @@ export interface PortableQueryField {
 }
 
 export interface PortableQueryPlan {
+  readonly where?: Readonly<Record<string, unknown>>;
   readonly selectedFields: readonly PortableQueryField[];
   readonly orderBy: readonly {
     readonly field: PortableQueryField;

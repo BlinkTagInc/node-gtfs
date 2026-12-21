@@ -1,4 +1,4 @@
-import type { Database as SqliteDatabase } from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 
 import type { Kysely } from 'kysely';
 
@@ -36,7 +36,7 @@ export interface GtfsOwnedSqliteDatabaseConfig {
 
 /** Database settings for a caller-owned native SQLite connection. */
 export interface GtfsBorrowedNativeSqliteDatabaseConfig {
-  readonly client: SqliteDatabase;
+  readonly client: DatabaseSync;
   readonly path?: never;
   readonly durability?: never;
 }

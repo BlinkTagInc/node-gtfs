@@ -1,23 +1,21 @@
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { sql } from 'kysely';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { Gtfs, isGtfsError } from '../../src/index.ts';
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 import { compileRepositoryFilters } from '../../src/query/filters.ts';
 import { resolveQueryWhere } from '../../src/query/equality.ts';
-let statements = 0;
-const sqlite = new Database(':memory:', {
-  verbose() {
-    statements += 1;
-  },
-});
+let statements: string[];
+const sqlite = new DatabaseSync(':memory:');
 const gtfs = new Gtfs({
   database: { client: sqlite },
   sources: [{ sourceId: 'north' }],
   reporting: { level: 'silent' },
 });
 before(async () => {
+  statements = recordSqliteStatements(sqlite);
   await gtfs.schema.ensure();
   sqlite.exec(`
     INSERT INTO routes (source_id, route_id, route_type, route_desc) VALUES
@@ -128,11 +126,11 @@ test('unsupported equality-object shapes reject before SQL', () => {
     { toString: 'test' },
     JSON.parse('{"__proto__":{"in":["test"]}}'),
   ]) {
-    statements = 0;
+    statements.length = 0;
     assert.throws(() => gtfs.schedule.stopTimes.where(where as never), {
       code: 'GTFS_QUERY_INVALID',
     });
-    assert.equal(statements, 0);
+    assert.equal(statements.length, 0);
   }
 });
 
@@ -170,7 +168,7 @@ test('public query terminals reject invalid numeric operands before SQL', async 
     () => gtfs.schedule.stopTimes.where({ stop_sequence: 1.5 }).first(),
     () => gtfs.schedule.stopTimes.where({ stop_sequence: 1.5 }).count(),
   ]) {
-    statements = 0;
+    statements.length = 0;
     await assert.rejects(
       async () => terminal(),
       (error: unknown) => {
@@ -181,7 +179,7 @@ test('public query terminals reject invalid numeric operands before SQL', async 
         return true;
       },
     );
-    assert.equal(statements, 0);
+    assert.equal(statements.length, 0);
   }
 });
 
@@ -216,14 +214,14 @@ test('cycles and excessive nesting reject safely before SQL', async () => {
     deep = { NOT: deep };
   }
   for (const where of [cycle, deep]) {
-    statements = 0;
+    statements.length = 0;
     await assert.rejects(
       async () => gtfs.schedule.stopTimes.where(where as never).count(),
       {
         code: 'GTFS_QUERY_INVALID',
       },
     );
-    assert.equal(statements, 0);
+    assert.equal(statements.length, 0);
   }
   assert.throws(
     () =>

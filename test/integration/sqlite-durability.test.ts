@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
@@ -5,12 +6,12 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { importGtfs } from '../../src/index.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 import { sql } from 'kysely';
-import { closeSqliteDatabase, openSqliteDatabase } from '../../src/sqlite.ts';
+import { openSqliteDatabase } from '../../src/sqlite.ts';
 import {
   beginUnsafeBulkSqlite,
   configureOwnedSqliteConnection,
@@ -22,7 +23,7 @@ describe('SQLite durability policy', () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-durability-'));
     const controlPath = path.join(directory, 'control.sqlite');
     const managedPath = path.join(directory, 'managed.sqlite');
-    const control = new Database(controlPath);
+    const control = new DatabaseSync(controlPath);
     const driverDefaults = inspectSqlitePragmas(control);
     control.close();
     const managed = openSqliteDatabase({ path: managedPath });
@@ -37,13 +38,13 @@ describe('SQLite durability policy', () => {
       assert.equal(pragmas.tempStore, driverDefaults.tempStore);
       assert.equal(pragmas.cacheSize, driverDefaults.cacheSize);
     } finally {
-      closeSqliteDatabase(managed);
+      managed.close();
       await rm(directory, { recursive: true, force: true });
     }
   });
 
   test('owned in-memory databases retain applicable in-memory defaults', () => {
-    const control = new Database(':memory:');
+    const control = new DatabaseSync(':memory:');
     const expected = inspectSqlitePragmas(control);
     control.close();
     const managed = openSqliteDatabase({ path: ':memory:' });
@@ -54,16 +55,16 @@ describe('SQLite durability policy', () => {
       assert.equal(expected.synchronous, 2);
       assert.equal(expected.foreignKeys, 1);
     } finally {
-      closeSqliteDatabase(managed);
+      managed.close();
     }
   });
 
   test('unsafe bulk mode disables recovery only until its restoration callback', async () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-unsafe-bulk-'));
-    const db = new Database(path.join(directory, 'bulk.sqlite'));
+    const db = new DatabaseSync(path.join(directory, 'bulk.sqlite'));
 
     try {
-      configureOwnedSqliteConnection(db, db.name);
+      configureOwnedSqliteConnection(db, db.location() ?? ':memory:');
       const before = inspectSqlitePragmas(db);
       const restore = beginUnsafeBulkSqlite(db);
       const during = inspectSqlitePragmas(db);
@@ -92,21 +93,27 @@ describe('SQLite durability policy', () => {
       ],
       reporting: { level: 'silent' },
     });
-    const failedConnections: Database.Database[] = [];
-    const originalPrepare = Database.prototype.prepare;
+    const failedConnections: DatabaseSync[] = [];
+    const originalPrepare = DatabaseSync.prototype.prepare;
     t.mock.method(
-      Database.prototype,
+      DatabaseSync.prototype,
       'prepare',
-      function (this: Database.Database, statement: string) {
+      function (this: DatabaseSync, statement: string) {
         const prepared = originalPrepare.call(this, statement);
         if (
-          this.name === databasePath &&
+          this.location() === realpathSync(databasePath) &&
           /insert into "routes"/iu.test(statement)
         ) {
           t.mock.method(prepared, 'run', () => {
             failedConnections.push(this);
-            assert.equal(this.pragma('journal_mode', { simple: true }), 'off');
-            assert.equal(this.pragma('synchronous', { simple: true }), 0);
+            assert.equal(
+              this.prepare('PRAGMA journal_mode').get()?.journal_mode,
+              'off',
+            );
+            assert.equal(
+              this.prepare('PRAGMA synchronous').get()?.synchronous,
+              0,
+            );
             throw new Error('Injected route writer failure');
           });
         }
@@ -124,7 +131,7 @@ describe('SQLite durability policy', () => {
         failedConnection,
         'The failure must occur in unsafe mode during writing',
       );
-      assert.equal(failedConnection.open, true);
+      assert.equal(failedConnection.isOpen, true);
       const pragmas = inspectSqlitePragmas(failedConnection);
       assert.equal(pragmas.journalMode, 'wal');
       assert.equal(pragmas.synchronous, 2);
@@ -136,7 +143,7 @@ describe('SQLite durability policy', () => {
 
   for (const schema of ['main', 'temp', 'attached'] as const) {
     test(`unsafe bulk rejects populated ${schema} tables before changing pragmas`, () => {
-      const db = new Database(':memory:');
+      const db = new DatabaseSync(':memory:');
       try {
         if (schema === 'attached') {
           db.exec("ATTACH DATABASE ':memory:' AS attached");
@@ -160,7 +167,10 @@ describe('SQLite durability policy', () => {
         );
         assert.deepEqual(inspectSqlitePragmas(db), before);
         assert.deepEqual(
-          db.prepare(`SELECT * FROM ${schema}."application data"`).all(),
+          db
+            .prepare(`SELECT * FROM ${schema}."application data"`)
+            .all()
+            .map((row) => ({ ...row })),
           [{ id: 1 }],
         );
       } finally {
@@ -170,7 +180,7 @@ describe('SQLite durability policy', () => {
   }
 
   test('unsafe bulk allows empty user tables with internal SQLite bookkeeping', () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       db.exec(
         'CREATE TABLE application_data (id INTEGER PRIMARY KEY AUTOINCREMENT); INSERT INTO application_data DEFAULT VALUES; DELETE FROM application_data',
@@ -239,12 +249,12 @@ describe('SQLite durability policy', () => {
 
   test('caller-owned connections retain every durability pragma', async () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-borrowed-db-'));
-    const db = new Database(':memory:');
-    db.pragma('synchronous = OFF');
-    db.pragma('foreign_keys = OFF');
-    db.pragma('temp_store = MEMORY');
-    db.pragma('cache_size = -1000');
-    db.pragma('read_uncommitted = ON');
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA synchronous = OFF');
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('PRAGMA temp_store = MEMORY');
+    db.exec('PRAGMA cache_size = -1000');
+    db.exec('PRAGMA read_uncommitted = ON');
     const before = inspectSqlitePragmas(db);
 
     try {

@@ -62,7 +62,6 @@ async function installPackedPackage(packageArchive: string): Promise<void> {
     '@types/node',
     '@types/pg',
     '@types/pg-cursor',
-    '@types/better-sqlite3',
   ])) {
     const dependencyParts = dependency.split('/');
     const target = path.join(
@@ -196,12 +195,15 @@ before(async () => {
         import assert from 'node:assert/strict';
         import { Gtfs, importGtfs, exportGtfs } from 'gtfs';
         import { gtfsManifest, routes as routesTable } from 'gtfs/schema';
+        import { DatabaseSync } from 'node:sqlite';
         import { openSqliteDatabase, inspectSqliteGtfsSchema } from 'gtfs/sqlite';
         import {
           inspectKyselyGtfsSchema,
         } from 'gtfs/kysely';
 
-        assert.equal(typeof openSqliteDatabase, 'function');
+        const client = openSqliteDatabase();
+        assert.ok(client instanceof DatabaseSync);
+        client.close();
         assert.equal(typeof inspectSqliteGtfsSchema, 'function');
         assert.equal(typeof importGtfs, 'function');
         assert.equal(typeof exportGtfs, 'function');
@@ -331,6 +333,7 @@ before(async () => {
         } from 'gtfs';
         import { importGtfs, exportGtfs, type GtfsImportOptions, type GtfsExportOptions, type GtfsExportResult, type GtfsExportFileResult } from 'gtfs';
         import { gtfsManifest, type Routes } from 'gtfs/schema';
+        import { DatabaseSync } from 'node:sqlite';
         import { openSqliteDatabase, inspectSqliteGtfsSchema, type GtfsSchemaInspection } from 'gtfs/sqlite';
         import {
           cleanupGtfsRealtime,
@@ -340,7 +343,8 @@ before(async () => {
         void Gtfs;
         void importGtfs;
         void gtfsManifest;
-        void openSqliteDatabase;
+        const client: DatabaseSync = openSqliteDatabase();
+        new Gtfs({ database: { client } });
         void exportGtfs;
         type PublicTypes =
           | GtfsImportOptions
@@ -387,18 +391,18 @@ before(async () => {
         declare const sqliteClient: Parameters<typeof inspectSqliteGtfsSchema>[0]['database'];
         declare const kyselyClient: Parameters<typeof inspectKyselyGtfsSchema>[0]['database'];
         void inspectSqliteGtfsSchema({ database: sqliteClient, includeIndexes: true });
-        void inspectKyselyGtfsSchema({ database: kyselyClient, dialect: 'postgres', extensions: [] });
+        void inspectKyselyGtfsSchema({ database: kyselyClient, extensions: [] });
         void cleanupGtfsRealtime({ database: kyselyClient, extensions: ['gtfs-realtime'] });
         // @ts-expect-error Public inspectors require a named options object.
         void inspectSqliteGtfsSchema(sqliteClient, {});
         // @ts-expect-error Public inspectors require a named options object.
-        void inspectKyselyGtfsSchema(kyselyClient, { dialect: 'postgres' });
+        void inspectKyselyGtfsSchema(kyselyClient, {});
         // @ts-expect-error Low-level cleanup requires a named options object.
         void cleanupGtfsRealtime(kyselyClient, { extensions: ['gtfs-realtime'] });
         // @ts-expect-error Public inspectors do not accept table subsets.
         void inspectSqliteGtfsSchema({ database: sqliteClient, tables: [] });
         // @ts-expect-error Public inspectors do not accept table subsets.
-        void inspectKyselyGtfsSchema({ database: kyselyClient, dialect: 'postgres', tables: [] });
+        void inspectKyselyGtfsSchema({ database: kyselyClient, tables: [] });
 
         const csvParseOptions: GtfsCsvParseOptions = {
           encoding: 'utf8', delimiter: ';', quote: false,
@@ -691,6 +695,8 @@ test('packed tarball works in an ESM project', () => {
     path.join(repositoryRoot, 'node_modules', '.bin', 'tsc'),
     [
       '--noEmit',
+      '--types',
+      'node',
       '--strict',
       '--skipLibCheck',
       '--module',
@@ -711,6 +717,8 @@ test('published documentation examples compile against the packed declarations',
     path.join(repositoryRoot, 'node_modules', '.bin', 'tsc'),
     [
       '--noEmit',
+      '--types',
+      'node',
       '--strict',
       '--exactOptionalPropertyTypes',
       '--skipLibCheck',

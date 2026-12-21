@@ -3,13 +3,13 @@ import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { describe, it } from 'node:test';
 import { GtfsErrorCode, importGtfs } from '../../src/index.ts';
 
 const importFixture = (
-  db: Database.Database,
+  db: DatabaseSync,
   fixturePath: string,
   onSourceError: 'abort' | 'continue' = 'abort',
 ) =>
@@ -36,7 +36,7 @@ const importFixture = (
 describe('GTFS import regressions:', () => {
   it('should accept a Flex stop time that uses location_group_id instead of stop_id', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-flex-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
 
     try {
       await writeFile(
@@ -64,7 +64,7 @@ describe('GTFS import regressions:', () => {
 
   it('should create declared indexes without changing imported rows', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-indexes-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
 
     try {
       await importFixture(db, fixturePath);
@@ -97,7 +97,7 @@ describe('GTFS import regressions:', () => {
 
   it('should apply schema default values during normalization', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-defaults-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
 
     try {
       await writeFile(
@@ -119,7 +119,7 @@ describe('GTFS import regressions:', () => {
 
   it('should retain SQLite batch rollback and duplicate reporting behavior', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-duplicates-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
 
     try {
       await writeFile(

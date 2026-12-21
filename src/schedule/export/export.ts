@@ -3,9 +3,9 @@ import {
   setCancellationReporting,
   throwIfOperationAborted,
 } from '../../cancellation.ts';
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 
-import { Kysely } from 'kysely';
+import type { InitializedGtfsConnection } from '../../database/connection.ts';
 
 import {
   formatCount,
@@ -48,7 +48,7 @@ import type { GtfsExportResult } from '../../types/export.ts';
 
 interface PortableExportConnectionContext {
   readonly database: GtfsDynamicKysely;
-  readonly sqlite?: Database.Database;
+  readonly sqlite?: DatabaseSync;
   readonly databaseDescription: string;
   readonly dialect: GtfsDatabaseDialect;
 }
@@ -171,13 +171,11 @@ async function exportPortableGtfs(options: {
 }
 
 /** Runs a resolved export on an already-open, caller-owned Kysely connection. */
-export function exportGtfsOnConnection<DB>(options: {
-  resolved: ResolvedGtfsExportConfig<DB>;
-  database: Kysely<DB>;
-  sqlite?: Database.Database;
-  databaseDescription: string;
-}): Promise<GtfsExportResult> {
-  const { resolved, database, databaseDescription } = options;
+export function exportGtfsOnConnection<DB>(
+  resolved: ResolvedGtfsExportConfig<DB>,
+  connection: InitializedGtfsConnection<DB>,
+): Promise<GtfsExportResult> {
+  const { database, databaseDescription, sqlite, dialect } = connection;
   const config: PortableExportOptions = Object.freeze({
     level: resolved.reporting.level,
     ...(resolved.reporting.reporter === undefined
@@ -190,8 +188,8 @@ export function exportGtfsOnConnection<DB>(options: {
     config,
     connection: {
       database: asDynamicKysely(database),
-      ...(options.sqlite === undefined ? {} : { sqlite: options.sqlite }),
-      dialect: resolved.database.dialect,
+      ...(sqlite === null ? {} : { sqlite }),
+      dialect,
       databaseDescription,
     },
   });

@@ -6,7 +6,7 @@ import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { measure, summarize } from './metrics.mjs';
 
 const { values } = parseArgs({
@@ -47,9 +47,8 @@ for (const filename of (
   }
 }
 const { Gtfs } = await import(pathToFileURL(path.resolve(values.api)).href);
-const database = new Database(values.database, {
-  readonly: true,
-  fileMustExist: true,
+const database = new DatabaseSync(values.database, {
+  readOnly: true,
 });
 for (const pragma of [
   'synchronous=FULL',
@@ -57,7 +56,7 @@ for (const pragma of [
   'temp_store=MEMORY',
   'foreign_keys=ON',
 ]) {
-  database.pragma(pragma);
+  database.exec(`PRAGMA ${pragma}`);
 }
 const gtfs = new Gtfs({
   database: { client: database },

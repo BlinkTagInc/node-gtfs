@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { sql, type QueryExecutorProvider } from 'kysely';
 
 import {
@@ -28,6 +28,8 @@ export interface GtfsTableSchemaIssue {
   readonly missingIndexes: readonly string[];
   readonly incompatibleColumnTypes: readonly GtfsColumnTypeIssue[];
   readonly incompatibleGeneratedColumns: readonly string[];
+  /** Columns with missing or mismatched CHECK constraints. */
+  readonly incompatibleChecks?: readonly string[];
   readonly incompatibleDefaults?: readonly string[];
   readonly incompatibleIndexes?: readonly string[];
   readonly incompatibleStorageKey?: boolean;
@@ -44,7 +46,7 @@ export interface GtfsSchemaLifecycleOptions extends GtfsExtensionOptions {
 }
 
 export interface GtfsSchemaDatabaseContext {
-  readonly database: Database.Database | QueryExecutorProvider;
+  readonly database: DatabaseSync | QueryExecutorProvider;
   readonly dialect: GtfsDatabaseDialect;
 }
 
@@ -61,19 +63,15 @@ async function describeSchemaDatabase({
   ];
   try {
     if (dialect === 'sqlite') {
-      const rows =
-        database instanceof Database
-          ? (database.pragma('database_list') as {
-              name: string;
-              file: string;
-            }[])
+      const file =
+        database instanceof DatabaseSync
+          ? database.location()
           : (
               await sql<{
                 name: string;
                 file: string;
               }>`PRAGMA database_list`.execute(database)
-            ).rows;
-      const file = rows.find((row) => row.name === 'main')?.file;
+            ).rows.find((row) => row.name === 'main')?.file;
       if (file) {
         return {
           description: `existing SQLite database at ${JSON.stringify(file)}`,
@@ -82,7 +80,7 @@ async function describeSchemaDatabase({
       }
       return { description: 'SQLite database (in-memory or temporary)' };
     }
-    if (!(database instanceof Database)) {
+    if (!(database instanceof DatabaseSync)) {
       const query =
         dialect === 'postgres'
           ? sql<{ name: string }>`SELECT current_database() AS name`

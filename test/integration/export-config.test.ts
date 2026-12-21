@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { exportGtfs, importGtfs } from '../../src/operations.ts';
 
@@ -15,7 +15,7 @@ describe('v5 export configuration', () => {
       path.join(tmpdir(), 'gtfs-v5-export-'),
     );
     const outputDirectory = path.join(createTemporaryDirectory, 'output');
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       await importGtfs({
         database: { client: database },
@@ -51,7 +51,7 @@ describe('v5 export configuration', () => {
   });
 
   test('rejects unknown export fields before touching the database', async (t) => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     const prepare = t.mock.method(database, 'prepare', () => {
       throw new Error('Invalid export options must not reach SQL');

@@ -5,8 +5,7 @@ import {
 } from '../../cancellation.ts';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import type Database from 'better-sqlite3';
-import type { Kysely } from 'kysely';
+import type { InitializedGtfsConnection } from '../../database/connection.ts';
 import {
   fileBackedTables,
   type FileBackedCompiledGtfsTable,
@@ -14,10 +13,7 @@ import {
 import { createSqliteImportTarget } from '../../database/sqlite/import-target.ts';
 import { createKyselyImportTarget } from '../../database/kysely/import-target.ts';
 import type { ScheduleImportTarget } from '../../database/import-target.ts';
-import {
-  createGtfsStoragePlan,
-  type GtfsStoragePlan,
-} from '../../database/storage/plan.ts';
+import { createGtfsStoragePlan } from '../../database/storage/plan.ts';
 import { getDatabaseErrorContext } from '../../database/error-context.ts';
 import { withDatabaseCleanup } from '../../database/cleanup.ts';
 import {
@@ -70,7 +66,6 @@ import type { GtfsFileWriter } from './writer.ts';
 import { freezeValidationSummary } from '../../validation/summary.ts';
 import { assertCompatibleGtfsSchema } from '../../database/schema-lifecycle.ts';
 import type { ResolvedGtfsImportConfig } from '../../config/resolver.ts';
-import type { GtfsDatabaseDialect } from '../../database/dialects.ts';
 import type { GtfsReportingConfig } from '../../reporting/types.ts';
 import {
   filterGtfsTablesByExtensions,
@@ -101,12 +96,7 @@ interface ScheduleImportCounts {
 type ScheduleImportConfig = Pick<
   ResolvedGtfsImportConfig,
   'sources' | 'reporting' | 'extensions'
-> & {
-  readonly database: {
-    readonly dialect: GtfsDatabaseDialect;
-    readonly path?: string;
-  };
-};
+>;
 
 interface ScheduleImportRun {
   readonly config: ScheduleImportConfig;
@@ -789,15 +779,16 @@ async function importScheduleSources(options: {
 }
 
 async function initializeScheduleImportTarget(
-  config: ScheduleImportConfig,
+  run: ScheduleImportRun,
   target: ScheduleImportTarget,
 ): Promise<void> {
+  const { config, databaseDescription } = run;
   report(config.reporting, {
     type: 'operation:start',
     operation: 'import',
     sourceCount: config.sources.length,
     sourceIds: config.sources.map((source) => source.sourceId),
-    databaseDescription: target.databaseDescription,
+    databaseDescription,
   });
 
   throwIfOperationAborted();
@@ -807,58 +798,16 @@ async function initializeScheduleImportTarget(
   );
 }
 
-function toScheduleImportError(options: {
-  readonly config: ScheduleImportConfig;
-  readonly target: ScheduleImportTarget | undefined;
-  readonly sqliteTarget: boolean;
-  readonly error: unknown;
-}): GtfsError {
-  const { config, target, sqliteTarget, error } = options;
-  const databasePath = config.database.path ?? ':memory:';
-  if (
-    sqliteTarget &&
-    (error as { code?: string } | null | undefined)?.code === 'SQLITE_CANTOPEN'
-  ) {
-    return new GtfsError(
-      `Could not open SQLite database ${JSON.stringify(databasePath)}; ensure its parent directory exists and is writable`,
-      {
-        code: GtfsErrorCode.DATABASE_OPEN_FAILED,
-        category: GtfsErrorCategory.DATABASE,
-        details: {
-          path: databasePath,
-          dbCode: 'SQLITE_CANTOPEN',
-        },
-        cause: error,
-      },
-    );
-  }
-
-  return toGtfsError(error, {
-    message: 'Could not import GTFS Schedule data',
-    code: GtfsErrorCode.DATABASE_OPERATION_FAILED,
-    category: GtfsErrorCategory.DATABASE,
-    details: {
-      ...(target?.errorDetails ?? { path: databasePath }),
-      ...getDatabaseErrorContext(error),
-    },
-  });
-}
-
-async function runScheduleImport(options: {
-  readonly config: ScheduleImportConfig;
-  readonly databaseDescription: string;
-  readonly targetFactory: (
-    storagePlan: GtfsStoragePlan,
-  ) => ScheduleImportTarget;
-  readonly sqliteTarget: boolean;
-}): Promise<GtfsImportResult> {
-  const { config, targetFactory, sqliteTarget } = options;
+export async function importGtfsOnConnection<DB>(
+  config: ResolvedGtfsImportConfig<DB>,
+  connection: InitializedGtfsConnection<DB>,
+): Promise<GtfsImportResult> {
   beginReportingOperation(config.reporting);
   const startTime = process.hrtime.bigint();
-  let targetForError: ScheduleImportTarget | undefined;
+  let activeTarget: ScheduleImportTarget | undefined;
   const run: ScheduleImportRun = {
     config,
-    databaseDescription: options.databaseDescription,
+    databaseDescription: connection.databaseDescription,
     result: createGtfsImportResult(),
     preparedSources: new Set(),
     sources: new Map(),
@@ -869,21 +818,34 @@ async function runScheduleImport(options: {
     run.sources.set(source.sourceId, { result });
   }
 
-  const createTarget = (extensions: readonly GtfsExtension[]) =>
-    targetFactory(
-      createGtfsStoragePlan({
-        dialect: config.database.dialect,
-        mode: 'ensure',
-        extensions,
-      }),
-    );
+  const createTarget = (extensions: readonly GtfsExtension[]) => {
+    const storagePlan = createGtfsStoragePlan({
+      dialect: connection.dialect,
+      mode: 'ensure',
+      extensions,
+    });
+    if (connection.sqlite === null) {
+      return createKyselyImportTarget({
+        database: connection.database,
+        storagePlan,
+      });
+    }
+    return createSqliteImportTarget({
+      database: connection.sqlite,
+      databasePath: connection.path,
+      storagePlan,
+      ...(config.database.durability === undefined
+        ? {}
+        : { durability: config.database.durability }),
+    });
+  };
 
   try {
     const counts = await withDatabaseCleanup(
       async () => {
         if (config.extensions === 'auto') {
           const preflightTarget = createTarget([]);
-          targetForError = preflightTarget;
+          activeTarget = preflightTarget;
           await withDatabaseCleanup(
             async () => {
               await assertCompatibleGtfsSchema(
@@ -905,8 +867,8 @@ async function runScheduleImport(options: {
         );
 
         const target = createTarget(enabledExtensions);
-        targetForError = target;
-        await initializeScheduleImportTarget(config, target);
+        activeTarget = target;
+        await initializeScheduleImportTarget(run, target);
 
         const counts = await importScheduleSources({
           run,
@@ -933,7 +895,7 @@ async function runScheduleImport(options: {
       () =>
         withDatabaseCleanup(
           async () => {
-            targetForError?.restoreDurability?.();
+            activeTarget?.restoreDurability?.();
           },
           async () => {
             await Promise.all(
@@ -951,64 +913,21 @@ async function runScheduleImport(options: {
       summary: `${pluralize('file', 'files', counts.files)}, ${formatCount(counts.rows)} rows`,
     });
   } catch (error: unknown) {
-    const wrappedError = toScheduleImportError({
-      config,
-      target: targetForError,
-      sqliteTarget,
-      error,
+    throw toGtfsError(error, {
+      message: 'Could not import GTFS Schedule data',
+      code: GtfsErrorCode.DATABASE_OPERATION_FAILED,
+      category: GtfsErrorCategory.DATABASE,
+      details: {
+        ...(connection.sqlite === null
+          ? { databaseDialect: connection.dialect }
+          : { path: connection.path }),
+        ...getDatabaseErrorContext(error),
+      },
     });
-    if (wrappedError.code === GtfsErrorCode.DATABASE_OPEN_FAILED) {
-      log(config.reporting, 'error', wrappedError);
-    }
-    throw wrappedError;
   }
 
   return finishGtfsImportResult(
     run.result,
     Number(process.hrtime.bigint() - startTime) / 1_000_000,
   );
-}
-
-type GtfsImportConnection<DB> =
-  | {
-      readonly database: Kysely<DB>;
-      readonly sqlite?: never;
-    }
-  | {
-      readonly database?: never;
-      readonly sqlite: Database.Database;
-    };
-
-/** Runs a resolved Schedule import on an already-open, caller-owned connection. */
-export function importGtfsOnConnection<DB>(
-  resolved: ResolvedGtfsImportConfig<DB>,
-  connection: GtfsImportConnection<DB>,
-): Promise<GtfsImportResult> {
-  if (connection.sqlite !== undefined) {
-    return runScheduleImport({
-      config: resolved,
-      databaseDescription: `sqlite3 database at ${connection.sqlite.name}`,
-      targetFactory: (storagePlan) =>
-        createSqliteImportTarget({
-          database: connection.sqlite,
-          storagePlan,
-          ...('path' in resolved.database &&
-          resolved.database.path !== undefined
-            ? { databasePath: resolved.database.path }
-            : {}),
-          ...('durability' in resolved.database &&
-          resolved.database.durability !== undefined
-            ? { durability: resolved.database.durability }
-            : {}),
-        }),
-      sqliteTarget: true,
-    });
-  }
-  return runScheduleImport({
-    config: resolved,
-    databaseDescription: `Kysely ${resolved.database.dialect} database`,
-    targetFactory: (storagePlan) =>
-      createKyselyImportTarget({ database: connection.database, storagePlan }),
-    sqliteTarget: false,
-  });
 }

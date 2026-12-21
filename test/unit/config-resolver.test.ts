@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   resolveGtfsConfig,
@@ -545,7 +545,7 @@ describe('final v5 configuration resolver', () => {
   });
 
   test('enforces JSON-only values and JavaScript-only live values', (t) => {
-    const client = new Database(':memory:');
+    const client = new DatabaseSync(':memory:');
     t.after(() => client.close());
     const reporter = () => undefined;
     const javascript = resolveGtfsConfig({

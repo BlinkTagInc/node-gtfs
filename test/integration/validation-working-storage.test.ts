@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -17,7 +17,7 @@ import type {
 import type { NormalizedImportRecord } from '../../src/schedule/import/records.ts';
 
 test('working batches preserve types, gaps, file isolation, and repeatable abandoned reads', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const batches = createGtfsWorkingBatches<
     { id: number; amount: bigint; text: string | null },
@@ -52,9 +52,10 @@ test('working batches preserve types, gaps, file isolation, and repeatable aband
   assert.deepEqual([...batches.records('first.txt')], values);
   assert.equal(
     database
-      .prepare("SELECT count(*) FROM records WHERE filename = 'first.txt'")
-      .pluck()
-      .get(),
+      .prepare(
+        "SELECT count(*) AS total FROM records WHERE filename = 'first.txt'",
+      )
+      .get()?.total,
     3,
   );
   assert.throws(
@@ -64,7 +65,7 @@ test('working batches preserve types, gaps, file isolation, and repeatable aband
 });
 
 test('working batches reconstruct only row and position from decorated records', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const batches = createGtfsWorkingBatches<
     { id: string },
@@ -83,7 +84,7 @@ test('working batches reconstruct only row and position from decorated records',
 });
 
 test('working batches flush large values before the record-count limit', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const batches = createGtfsWorkingBatches<
     { text: string },
@@ -98,7 +99,7 @@ test('working batches flush large values before the record-count limit', (t) => 
   }
   batches.flush();
   assert.equal(
-    database.prepare('SELECT count(*) FROM records').pluck().get(),
+    database.prepare('SELECT count(*) AS total FROM records').get()?.total,
     4,
   );
   assert.deepEqual(
@@ -108,7 +109,7 @@ test('working batches flush large values before the record-count limit', (t) => 
 });
 
 test('working batches flush before their estimated byte limit even when values compress well', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const batches = createGtfsWorkingBatches(database, 'records');
   const records: NormalizedImportRecord[] = Array.from(
@@ -125,15 +126,15 @@ test('working batches flush before their estimated byte limit even when values c
   assert.deepEqual(
     database
       .prepare('SELECT ordinal FROM records ORDER BY ordinal')
-      .pluck()
-      .all(),
+      .all()
+      .map((row) => row.ordinal),
     [2, 4, 5],
   );
   assert.deepEqual([...batches.records('large.geojson')], records);
 });
 
 test('compact chunks preserve changing field layouts, position kinds, and scalar values', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const batches = createGtfsWorkingBatches(database, 'records');
   const records: NormalizedImportRecord[] = [
@@ -190,7 +191,7 @@ test(
 );
 
 test('key registration inserts once per unique key and reads positions only for duplicates', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   let inserts = 0;
   let lookups = 0;
@@ -246,13 +247,14 @@ test('key registration inserts once per unique key and reads positions only for 
       .prepare(
         'SELECT DISTINCT typeof(scope_id) AS scope_type, typeof(kind) AS kind_type FROM record_keys',
       )
-      .all(),
+      .all()
+      .map((row) => ({ ...row })),
     [{ scope_type: 'integer', kind_type: 'integer' }],
   );
 });
 
 test('compact key scopes preserve exact keys and original positions across interleaved files', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const trackers = createGtfsValidationKeyStore(database);
   const filenames = [
@@ -295,19 +297,18 @@ test('compact key scopes preserve exact keys and original positions across inter
   }
   assert.equal(
     database
-      .prepare('SELECT count(DISTINCT scope_id) FROM record_keys')
-      .pluck()
-      .get(),
+      .prepare('SELECT count(DISTINCT scope_id) AS total FROM record_keys')
+      .get()?.total,
     filenames.length * scopes.length,
   );
   assert.equal(
-    database.prepare('SELECT count(*) FROM record_keys').pluck().get(),
+    database.prepare('SELECT count(*) AS total FROM record_keys').get()?.total,
     filenames.length * scopes.length * keys.length,
   );
 });
 
 test('compact key tracking propagates write failures and does not treat invalid positions as new keys', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const keys = createGtfsValidationKeyStore(database)('stops.txt', 'primary');
   const position = { kind: 'csv' as const, recordNumber: 1, csvLineNumber: 2 };
@@ -325,7 +326,7 @@ test('compact key tracking propagates write failures and does not treat invalid 
 });
 
 test('reference cache bounds repeated database calls and updates cached misses after insertion', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const references = createGtfsValidationReferenceStore(database);
   assert.equal(references.has('stops.txt', 'stop_id', 'stop'), false);
@@ -347,7 +348,7 @@ test('reference cache bounds repeated database calls and updates cached misses a
 });
 
 test('reference cache handles byte-limit eviction, oversized values, and repeated hits and misses', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   let writes = 0;
   let reads = 0;

@@ -21,6 +21,8 @@ type SchemaDriftKind =
   | 'wrong-storage-key'
   | 'wrong-index-columns'
   | 'wrong-index-order'
+  | 'wrong-check'
+  | 'missing-check'
   | 'wrong-default'
   | 'wrong-generated-expression'
   | 'incompatible-generated-column'
@@ -50,6 +52,20 @@ const schemaDriftCases: readonly SchemaDriftCase[] = [
     verify: (issue: GtfsTableSchemaIssue) =>
       assert.deepEqual(issue.incompatibleIndexes, ['idx_transfers_to_stop_id']),
   })),
+  {
+    name: 'outdated allowed values',
+    kind: 'wrong-check',
+    tableName: 'notice_assignments',
+    verify: (issue) =>
+      assert.deepEqual(issue.incompatibleChecks, ['table_name']),
+  },
+  {
+    name: 'missing check',
+    kind: 'missing-check',
+    tableName: 'notice_assignments',
+    verify: (issue) =>
+      assert.deepEqual(issue.incompatibleChecks, ['table_name']),
+  },
   {
     name: 'wrong default',
     kind: 'wrong-default',
@@ -179,6 +195,30 @@ async function applySchemaDrift(
   dialect: GtfsDatabaseDialect,
   kind: SchemaDriftKind,
 ): Promise<void> {
+  if (kind === 'wrong-check' || kind === 'missing-check') {
+    if (dialect === 'sqlite') {
+      await rebuildSqliteTable(db, 'notice_assignments', (statement) =>
+        kind === 'wrong-check'
+          ? replaceSqlPattern(statement, /, 'stops'/u, '')
+          : replaceSqlPattern(
+              statement,
+              /CHECK\("table_name" IN \([^)]+\)\)/u,
+              '',
+            ),
+      );
+    } else {
+      await sql`alter table notice_assignments drop constraint check_notice_assignments_table_name`.execute(
+        db,
+      );
+      if (kind === 'wrong-check') {
+        await sql`alter table notice_assignments add constraint check_notice_assignments_table_name
+          check (table_name in ('routes', 'trips', 'trip_segments'))`.execute(
+          db,
+        );
+      }
+    }
+    return;
+  }
   if (kind === 'missing-storage-key' || kind === 'wrong-storage-key') {
     if (dialect === 'sqlite') {
       await rebuildSqliteTable(db, 'routes', (statement) =>
@@ -238,17 +278,11 @@ async function applySchemaDrift(
       await rebuildSqliteTable(db, 'stop_times', (statement) => {
         const expression =
           /"departure_service_day_seconds" integer generated always as \([\s\S]*?end\s+\) stored/iu;
-        return expression.test(statement)
-          ? replaceSqlPattern(
-              statement,
-              expression,
-              '"departure_service_day_seconds" INTEGER GENERATED ALWAYS AS (1) STORED',
-            )
-          : replaceSqlPattern(
-              statement,
-              /"departure_service_day_seconds" integer/iu,
-              '"departure_service_day_seconds" INTEGER GENERATED ALWAYS AS (1) STORED',
-            );
+        return replaceSqlPattern(
+          statement,
+          expression,
+          '"departure_service_day_seconds" INTEGER GENERATED ALWAYS AS (1) STORED',
+        );
       });
     } else {
       await applySchemaDrift(db, dialect, 'incompatible-generated-column');
@@ -290,17 +324,11 @@ async function applySchemaDrift(
       await rebuildSqliteTable(db, 'stop_times', (statement) => {
         const generatedColumn =
           /"departure_service_day_seconds" integer generated always as \([\s\S]*?end\s+\) stored/iu;
-        return generatedColumn.test(statement)
-          ? replaceSqlPattern(
-              statement,
-              generatedColumn,
-              '"departure_service_day_seconds" INTEGER',
-            )
-          : replaceSqlPattern(
-              statement,
-              /"departure_service_day_seconds" integer/iu,
-              '"departure_service_day_seconds" INTEGER GENERATED ALWAYS AS (0) STORED',
-            );
+        return replaceSqlPattern(
+          statement,
+          generatedColumn,
+          '"departure_service_day_seconds" INTEGER',
+        );
       });
       return;
     }
@@ -379,21 +407,22 @@ export async function verifySchemaDriftMatrix(
     recreate: async () => {
       await createKyselyGtfsTables({
         database: db,
-        dialect,
         mode: 'recreate',
       });
-      await createKyselyGtfsIndexes({ database: db, dialect, mode: 'ensure' });
+      await createKyselyGtfsIndexes({ database: db, mode: 'ensure' });
     },
     inspect: () =>
       inspectKyselyGtfsSchema({
         database: db,
-        dialect,
         includeIndexes: true,
       }),
   },
 ): Promise<void> {
   const gtfs = new Gtfs({
     database: { client: db },
+    sources: [
+      { sourceId: 'query-drift', schedule: { path: 'test/fixtures/complete' } },
+    ],
     reporting: { level: 'silent' },
   });
   const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-query-drift-'));
@@ -413,6 +442,7 @@ export async function verifySchemaDriftMatrix(
         const repositories: Record<string, TestRepository> = {
           agency: gtfs.schedule.agency,
           routes: gtfs.schedule.routes,
+          notice_assignments: gtfs.schedule.noticeAssignments,
           transfers: gtfs.schedule.transfers,
           stop_times: gtfs.schedule.stopTimes,
         };
@@ -434,6 +464,20 @@ export async function verifySchemaDriftMatrix(
         assert.ok(issue);
         expectOnlySchemaDrift(issue, driftCase.kind);
         driftCase.verify(issue);
+        if (
+          driftCase.kind === 'wrong-check' ||
+          driftCase.kind === 'missing-check'
+        ) {
+          const incompatible = { code: GtfsErrorCode.SCHEMA_INVALID };
+          await assert.rejects(gtfs.schema.ensure(), incompatible);
+          await assert.rejects(gtfs.import(), incompatible);
+          assert.equal(
+            (await gtfs.schedule.agency.first())?.agency_name,
+            'Query drift',
+          );
+        } else {
+          assert.equal(issue.incompatibleChecks, undefined);
+        }
         const unreadable = [
           'missing-column',
           'wrong-nullability',

@@ -12,13 +12,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Kysely, sql } from 'kysely';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { createDummyDialect } from '../helpers/kysely-dialect.ts';
 import { Gtfs, importGtfs } from '../../src/index.ts';
 import { writeTextFilterFixture } from '../helpers/text-filter-fixture.ts';
-const sqlite = new Database(':memory:');
+const sqlite = new DatabaseSync(':memory:');
 const database = { client: sqlite } as const;
 const gtfs = new Gtfs({
   database,

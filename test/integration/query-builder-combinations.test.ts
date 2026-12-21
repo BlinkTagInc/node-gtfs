@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Gtfs } from '../../src/index.ts';
 import {
   integerText,
@@ -10,7 +10,7 @@ import {
 } from '../helpers/advanced-summary-recipes.ts';
 
 async function createFixture() {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },

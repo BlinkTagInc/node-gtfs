@@ -5,8 +5,9 @@ import { EventEmitter, once } from 'node:events';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   Gtfs,
   exportGtfs,
@@ -24,9 +25,9 @@ async function fixture(
     path.join(tmpdir(), 'gtfs-export-overwrite-'),
   );
   const outputDirectory = path.join(directory, 'feed');
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const portable = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   const database = {
     client: adapter === 'native' ? sqlite : portable,

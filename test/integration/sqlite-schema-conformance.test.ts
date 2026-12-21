@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
+import {
+  createKyselyGtfsTables,
+  createKyselyGtfsIndexes,
+} from '../../src/kysely.ts';
 import { fixtureExtensions } from '../fixtures/extensions.ts';
 
 import { gtfsScheduleReferenceRevision } from '../../src/schema/index.ts';
@@ -28,8 +34,24 @@ function normalizeSql(sql: string): string {
   return sql.replaceAll(/\s+/g, ' ').trim();
 }
 
+function readStatements(db: DatabaseSync) {
+  const statements = db
+    .prepare(
+      `SELECT type, name, tbl_name AS tableName, sql
+         FROM sqlite_master
+         WHERE type IN ('table', 'index') AND sql IS NOT NULL
+         ORDER BY tbl_name, type, name`,
+    )
+    .all() as unknown as Array<SqliteSchemaStatement>;
+
+  return statements.map((statement) => ({
+    ...statement,
+    sql: normalizeSql(statement.sql),
+  }));
+}
+
 function currentSnapshot(): SqliteSchemaSnapshot {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     createSqliteGtfsTables({
       database: db,
@@ -41,22 +63,10 @@ function currentSnapshot(): SqliteSchemaSnapshot {
       mode: 'recreate',
       extensions: fixtureExtensions,
     });
-    const statements = db
-      .prepare(
-        `SELECT type, name, tbl_name AS tableName, sql
-         FROM sqlite_master
-         WHERE type IN ('table', 'index') AND sql IS NOT NULL
-         ORDER BY tbl_name, type, name`,
-      )
-      .all() as Array<SqliteSchemaStatement>;
-
     return {
       formatVersion: 1,
       scheduleReferenceRevision: gtfsScheduleReferenceRevision,
-      statements: statements.map((statement) => ({
-        ...statement,
-        sql: normalizeSql(statement.sql),
-      })),
+      statements: readStatements(db),
     };
   } finally {
     db.close();
@@ -72,7 +82,7 @@ test('generated SQLite DDL matches the checked-in v5 snapshot', async () => {
 });
 
 test('no registered Schedule, extension, or Realtime table imposes hard foreign keys', () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     createSqliteGtfsTables({
       database: db,
@@ -81,13 +91,16 @@ test('no registered Schedule, extension, or Realtime table imposes hard foreign 
     });
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-      .pluck()
-      .all() as string[];
+      .all()
+      .map((row) => row.name) as string[];
     assert.ok(tables.includes('alerts'));
     assert.ok(tables.includes('vehicles'));
     for (const table of tables) {
       assert.deepEqual(
-        db.prepare(`PRAGMA foreign_key_list("${table}")`).all(),
+        db
+          .prepare(`PRAGMA foreign_key_list("${table}")`)
+          .all()
+          .map((row) => ({ ...row })),
         [],
         table,
       );
@@ -98,7 +111,7 @@ test('no registered Schedule, extension, or Realtime table imposes hard foreign 
 });
 
 test('storage-key strategies enforce distinct table cardinalities', () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   try {
     createSqliteGtfsTables({
       database: db,
@@ -114,7 +127,7 @@ test('storage-key strategies enforce distinct table cardinalities', () => {
     insertBoardAlight.run('source', 'trip-1', 'stop', 1, 0);
     insertBoardAlight.run('source', 'trip-2', 'stop', 1, 0);
     assert.deepEqual(
-      db.prepare('SELECT COUNT(*) AS count FROM board_alight').get(),
+      { ...db.prepare('SELECT COUNT(*) AS count FROM board_alight').get() },
       { count: 2 },
     );
 
@@ -161,3 +174,22 @@ test('storage-key strategies enforce distinct table cardinalities', () => {
     db.close();
   }
 });
+
+for (const extensions of [fixtureExtensions, ['tods-v1'] as const]) {
+  test(`SQLite schema and indexes match across adapters with ${extensions.join(', ')}`, async (t) => {
+    const native = new DatabaseSync(':memory:');
+    const database = new Kysely({ dialect: createSqliteDialect(native) });
+    t.after(() => database.destroy());
+    const options = { extensions, mode: 'recreate' } as const;
+    createSqliteGtfsTables({ database: native, ...options });
+    createSqliteGtfsIndexes({ database: native, ...options });
+    const expected = readStatements(native);
+    assert.ok(
+      (await createKyselyGtfsTables({ database, ...options })).compatible,
+    );
+    assert.ok(
+      (await createKyselyGtfsIndexes({ database, ...options })).compatible,
+    );
+    assert.deepEqual(readStatements(native), expected);
+  });
+}

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, sql } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, sql } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode } from '../../src/index.ts';
 import { generatedRepositoryDefinitions } from '../../src/generated/repositories.ts';
 import {
@@ -149,10 +150,10 @@ describe('generated Gtfs repositories', () => {
     }
   });
   test('rejects unknown and malformed repository options before querying', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     let queryCount = 0;
     const database = new Kysely<Record<string, Record<string, unknown>>>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
       log() {
         queryCount += 1;
       },

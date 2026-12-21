@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { createSqliteImportTarget } from '../../src/database/sqlite/import-target.ts';
 import { createKyselyImportTarget } from '../../src/database/kysely/import-target.ts';
 import { inspectSqliteGtfsStoragePlan } from '../../src/database/sqlite/schema-inspector.ts';
@@ -15,7 +16,7 @@ import { createDeferred } from '../helpers/deferred.ts';
 
 describe('Schedule import targets', { timeout: 20_000 }, () => {
   it('serializes separate native targets sharing a handle and recovers after rollback', async (t) => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     const storagePlan = createGtfsStoragePlan({
       dialect: 'sqlite',
@@ -53,16 +54,20 @@ describe('Schedule import targets', { timeout: 20_000 }, () => {
       release.resolve();
       await Promise.all([firstResult, secondResult]);
     }
-    assert.deepEqual(database.prepare('SELECT stop_id FROM stops').all(), [
-      { stop_id: 'committed' },
-    ]);
+    assert.deepEqual(
+      database
+        .prepare('SELECT stop_id FROM stops')
+        .all()
+        .map((row) => ({ ...row })),
+      [{ stop_id: 'committed' }],
+    );
   });
 
   for (const adapter of ['native SQLite', 'Kysely SQLite']) {
     it(`${adapter} checks indexes only when requested and always checks table structure`, async (t) => {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const kysely = new Kysely({
-        dialect: new SqliteDialect({ database: sqlite }),
+        dialect: createSqliteDialect(sqlite),
       });
       t.after(() => kysely.destroy());
       const storagePlan = createGtfsStoragePlan({
@@ -118,9 +123,9 @@ describe('Schedule import targets', { timeout: 20_000 }, () => {
     });
 
     it(`${adapter} reuses its immutable plan through nested transactions and rolls back source replacement`, async (t) => {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const kysely = new Kysely({
-        dialect: new SqliteDialect({ database: sqlite }),
+        dialect: createSqliteDialect(sqlite),
       });
       t.after(() => kysely.destroy());
       const table = compiledTableRegistry.stopTimes;
@@ -209,11 +214,14 @@ describe('Schedule import targets', { timeout: 20_000 }, () => {
           .writeBatch(batch('committed'));
       });
       assert.deepEqual(
-        sqlite.prepare('SELECT trip_id, _unknown_fields FROM stop_times').all(),
+        sqlite
+          .prepare('SELECT trip_id, _unknown_fields FROM stop_times')
+          .all()
+          .map((row) => ({ ...row })),
         [{ trip_id: 'committed', _unknown_fields: '{"custom":"retained"}' }],
       );
       assert.equal((await target.finalize()).compatible, true);
-      assert.equal(sqlite.open, true);
+      assert.equal(sqlite.isOpen, true);
     });
   }
 });

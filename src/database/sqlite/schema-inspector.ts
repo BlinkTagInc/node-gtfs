@@ -1,49 +1,35 @@
-import type Database from 'better-sqlite3';
-import { assertGtfsSchemaOptions } from '../schema-options.ts';
+import type { DatabaseSync } from 'node:sqlite';
+import { resolveGtfsSchemaPlan } from '../schema-options.ts';
 import { assertTodsDatabaseVersion } from '../tods-version-policy.ts';
-import { readSqliteGeneratedExpression } from './expressions.ts';
+import { prepareSqliteRead } from './statement.ts';
 import {
   groupPhysicalIndexes,
   type PhysicalIndexColumn,
 } from '../index-metadata.ts';
-import { SQLITE_INDEX_METADATA_SQL } from './metadata.ts';
+import {
+  SQLITE_INDEX_METADATA_SQL,
+  groupSqliteColumns,
+  sqliteColumnMetadataSql,
+  type SqliteColumnMetadata,
+} from './metadata.ts';
 
 import type { GtfsExtensionSelection } from '../../schema/extensions.ts';
 import type { GtfsSchemaInspection } from '../schema-lifecycle.ts';
-import { quoteSqliteIdentifier } from './identifier.ts';
-import {
-  createGtfsStoragePlan,
-  type GtfsStoragePlan,
-} from '../storage/plan.ts';
-import {
-  compareGtfsStoragePlan,
-  type GtfsPhysicalSchemaMetadata,
-} from '../schema-metadata.ts';
-
-interface SqliteColumnMetadata {
-  readonly name: string;
-  readonly type: string;
-  readonly notnull: 0 | 1;
-  readonly dflt_value: unknown;
-  readonly hidden: 0 | 1 | 2 | 3;
-}
+import type { GtfsStoragePlan } from '../storage/plan.ts';
+import { compareGtfsStoragePlan } from '../schema-metadata.ts';
 
 /** Compares a SQLite database to the manifest without modifying it. */
 export function inspectSqliteGtfsSchema(
   options: Readonly<{
-    database: Database.Database;
+    database: DatabaseSync;
     includeIndexes?: boolean;
     extensions?: GtfsExtensionSelection;
   }>,
 ): GtfsSchemaInspection {
-  assertGtfsSchemaOptions(options, {
+  const plan = resolveGtfsSchemaPlan(options, {
     method: 'inspectSqliteGtfsSchema()',
-    dialect: 'sqlite',
+    driver: 'sqlite',
     inspection: true,
-  });
-  const plan = createGtfsStoragePlan({
-    dialect: 'sqlite',
-    ...options,
   });
   return inspectSqliteGtfsStoragePlan(options.database, plan, {
     includeIndexes: options.includeIndexes ?? false,
@@ -52,59 +38,24 @@ export function inspectSqliteGtfsSchema(
 
 /** @internal Compares SQLite with an already-compiled storage plan. */
 export function inspectSqliteGtfsStoragePlan(
-  database: Database.Database,
+  database: DatabaseSync,
   plan: GtfsStoragePlan,
   options: { readonly includeIndexes: boolean },
 ): GtfsSchemaInspection {
-  return compareGtfsStoragePlan(
+  const columns = prepareSqliteRead(
+    database,
+    sqliteColumnMetadataSql(plan.tables.map(({ table }) => table.tableName)),
+  ).all() as unknown as SqliteColumnMetadata[];
+  const tables = groupSqliteColumns(columns);
+  assertTodsDatabaseVersion(
     plan,
-    readSqlitePhysicalSchemaMetadata(database, plan),
-    options,
+    tables.map(({ name }) => name),
   );
-}
-
-function readSqlitePhysicalSchemaMetadata(
-  database: Database.Database,
-  plan: GtfsStoragePlan,
-): GtfsPhysicalSchemaMetadata {
-  const tableDefinitions = new Map(
-    (
-      database
-        .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table'")
-        .all() as Array<{ name: string; sql: string }>
-    ).map(({ name, sql }) => [name, sql]),
-  );
-  assertTodsDatabaseVersion(plan, tableDefinitions.keys());
-  const tables = plan.tables
-    .filter(({ table }) => tableDefinitions.has(table.tableName))
-    .map(({ table }) => ({
-      name: table.tableName,
-      columns: (
-        database
-          .prepare(
-            `PRAGMA table_xinfo(${quoteSqliteIdentifier(table.tableName)})`,
-          )
-          .all() as SqliteColumnMetadata[]
-      ).map((column) => ({
-        name: column.name,
-        dataType: column.type,
-        nullable: column.notnull === 0,
-        hasDefaultValue: column.dflt_value !== null,
-        defaultExpression:
-          column.dflt_value === null ? null : String(column.dflt_value),
-        generated: column.hidden === 2 || column.hidden === 3,
-        generatedExpression:
-          column.hidden === 2 || column.hidden === 3
-            ? readSqliteGeneratedExpression(
-                tableDefinitions.get(table.tableName) ?? '',
-                column.name,
-              )
-            : null,
-      })),
-    }));
   const indexes = groupPhysicalIndexes(
-    database.prepare(SQLITE_INDEX_METADATA_SQL).all() as PhysicalIndexColumn[],
+    prepareSqliteRead(
+      database,
+      SQLITE_INDEX_METADATA_SQL,
+    ).all() as unknown as PhysicalIndexColumn[],
   );
-
-  return { tables, indexes };
+  return compareGtfsStoragePlan(plan, { tables, indexes }, options);
 }

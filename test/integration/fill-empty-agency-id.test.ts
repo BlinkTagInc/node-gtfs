@@ -3,12 +3,12 @@ import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { importGtfs } from '../../src/index.ts';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-let sqlite: Database.Database;
+let sqlite: DatabaseSync;
 const rows = (table: string) =>
   sqlite.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[];
 
@@ -26,7 +26,7 @@ describe('schedule.defaultAgencyId', () => {
   let fixturePath = '';
 
   beforeEach(() => {
-    sqlite = new Database(':memory:');
+    sqlite = new DatabaseSync(':memory:');
   });
   afterEach(async () => {
     sqlite.close();

@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { importGtfs } from '../../src/operations.ts';
 import {
@@ -28,12 +29,12 @@ async function directory(t: TestContext) {
 
 for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter}: reports committed counts for CSV, GeoJSON, skipped rows, and empty files`, async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const client =
       adapter === 'native'
         ? sqlite
         : new Kysely<GtfsDatabase>({
-            dialect: new SqliteDialect({ database: sqlite }),
+            dialect: createSqliteDialect(sqlite),
           });
     try {
       await verifyImportResultCounts({ client });
@@ -49,12 +50,12 @@ for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter}: rolled-back source writes report zero inserts and later sources still succeed`, async (t) => {
     const first = await directory(t);
     const replacement = await directory(t);
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const client =
       adapter === 'native'
         ? sqlite
         : new Kysely<GtfsDatabase>({
-            dialect: new SqliteDialect({ database: sqlite }),
+            dialect: createSqliteDialect(sqlite),
           });
     t.after(async () => {
       if (client instanceof Kysely) {
@@ -135,7 +136,8 @@ for (const adapter of ['native', 'kysely'] as const) {
     assert.deepEqual(
       sqlite
         .prepare("SELECT stop_name FROM stops WHERE source_id = 'replace'")
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [{ stop_name: 'Original' }],
     );
   });
@@ -144,7 +146,7 @@ for (const adapter of ['native', 'kysely'] as const) {
 test('preparation failures are represented in source order with automatic extensions', async (t) => {
   const feed = await directory(t);
   await writeFile(path.join(feed, 'stops.txt'), 'stop_id\nstop\n');
-  const client = new Database(':memory:');
+  const client = new DatabaseSync(':memory:');
   t.after(() => client.close());
   const result = await importGtfs({
     database: { client },
@@ -220,7 +222,7 @@ test('strict validation rejects errors beyond the sample limit', async (t) => {
       0,
     ),
   );
-  const client = new Database(':memory:');
+  const client = new DatabaseSync(':memory:');
   t.after(() => client.close());
   const result = await importGtfs({
     database: { client },
@@ -261,7 +263,7 @@ test('retains bounded diagnostics and delivers notices when CSV parsing fails', 
     path.join(feed, 'stops.txt'),
     ['stop_id', ...fields].join(',') + '\n"unfinished',
   );
-  const client = new Database(':memory:');
+  const client = new DatabaseSync(':memory:');
   t.after(() => client.close());
   let delivered = 0;
   const result = await importGtfs({
@@ -308,7 +310,7 @@ test('collects bounded operation samples across sources but reports every notice
     'stop_id,parent_station\n' +
       Array.from({ length: 180 }, (_, index) => `s${index},missing\n`).join(''),
   );
-  const client = new Database(':memory:');
+  const client = new DatabaseSync(':memory:');
   t.after(() => client.close());
   let delivered = 0;
   const result = await importGtfs({

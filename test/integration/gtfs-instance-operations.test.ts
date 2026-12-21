@@ -1,3 +1,4 @@
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import type { TestRepository } from '../helpers/query-test-types.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { rm } from 'node:fs/promises';
 import { describe, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { fixtureExtensions } from '../fixtures/extensions.ts';
 import { sql } from 'kysely';
 import {
@@ -27,11 +28,9 @@ function createGate() {
 }
 describe('Gtfs instance operations', () => {
   test('rejects malformed operation options before starting work', async (t) => {
-    const statements: unknown[] = [];
     const events: GtfsReportEvent[] = [];
-    const sqlite = new Database(':memory:', {
-      verbose: (statement) => statements.push(statement),
-    });
+    const sqlite = new DatabaseSync(':memory:');
+    const statements = recordSqliteStatements(sqlite);
     const fetch = t.mock.method(globalThis, 'fetch', async () => {
       assert.fail('Invalid calls must not fetch feeds');
     });
@@ -94,7 +93,7 @@ describe('Gtfs instance operations', () => {
     }
   });
   test('serializes import, repositories, and export on one connection', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const outputDirectory = await mkdtemp(
       path.join(tmpdir(), 'gtfs-instance-export-'),
     );
@@ -134,7 +133,7 @@ describe('Gtfs instance operations', () => {
       );
     } finally {
       await gtfs.close();
-      assert.equal(sqlite.open, true);
+      assert.equal(sqlite.isOpen, true);
       sqlite.close();
       await rm(outputDirectory, { recursive: true, force: true });
     }
@@ -198,8 +197,8 @@ describe('Gtfs instance operations', () => {
     }
   });
   test('matches standalone wrapper results and reporting events', async () => {
-    const instanceSqlite = new Database(':memory:');
-    const wrapperSqlite = new Database(':memory:');
+    const instanceSqlite = new DatabaseSync(':memory:');
+    const wrapperSqlite = new DatabaseSync(':memory:');
     const instanceEvents: GtfsReportEvent[] = [];
     const wrapperEvents: GtfsReportEvent[] = [];
     const sources = [
@@ -264,11 +263,9 @@ describe('Gtfs instance operations', () => {
       `rejects operations across namespaces after ${closeMethod} begins and completes`,
       { timeout: 5000 },
       async (t) => {
-        const statements: unknown[] = [];
         const events: GtfsReportEvent[] = [];
-        const sqlite = new Database(':memory:', {
-          verbose: (statement) => statements.push(statement),
-        });
+        const sqlite = new DatabaseSync(':memory:');
+        const statements = recordSqliteStatements(sqlite);
         const gtfs = new Gtfs({
           database: { client: sqlite },
           extensions: fixtureExtensions,
@@ -378,7 +375,7 @@ describe('Gtfs instance operations', () => {
           await gtfs[Symbol.asyncDispose]();
           await gtfs.close();
           assert.equal(gtfs.isClosed, true);
-          assert.equal(sqlite.open, true);
+          assert.equal(sqlite.isOpen, true);
         } finally {
           gate.release();
           await gtfs.close();

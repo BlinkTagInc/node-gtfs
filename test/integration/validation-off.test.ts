@@ -3,9 +3,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { importGtfs } from '../../src/operations.ts';
 import { stageGtfsSource } from '../../src/schedule/import/process-source.ts';
 import { GtfsErrorCode, isGtfsError } from '../../src/diagnostics/errors.ts';
@@ -35,14 +36,14 @@ for (const adapter of ['native', 'kysely'] as const) {
       path.join(directory, 'frequencies.txt'),
       'trip_id,start_time,end_time,headway_secs\norphan,23:00:00,22:00:00,60\n',
     );
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const portable =
       adapter === 'kysely'
-        ? new Kysely<GtfsDatabase>({ dialect: new SqliteDialect({ database }) })
+        ? new Kysely<GtfsDatabase>({ dialect: createSqliteDialect(database) })
         : undefined;
     t.after(async () => {
       await portable?.destroy();
-      if (database.open) {
+      if (database.isOpen) {
         database.close();
       }
     });
@@ -71,7 +72,8 @@ for (const adapter of ['native', 'kysely'] as const) {
     assert.deepEqual(
       database
         .prepare('SELECT stop_id, stop_name, _unknown_fields FROM stops')
-        .all(),
+        .all()
+        .map((row) => ({ ...row })),
       [
         {
           stop_id: '001',
@@ -81,7 +83,10 @@ for (const adapter of ['native', 'kysely'] as const) {
       ],
     );
     assert.deepEqual(
-      database.prepare('SELECT route_id,service_id,trip_id FROM trips').all(),
+      database
+        .prepare('SELECT route_id,service_id,trip_id FROM trips')
+        .all()
+        .map((row) => ({ ...row })),
       [
         {
           route_id: 'missing-route',
@@ -91,7 +96,10 @@ for (const adapter of ['native', 'kysely'] as const) {
       ],
     );
     assert.deepEqual(
-      database.prepare('SELECT start_time,end_time FROM frequencies').all(),
+      database
+        .prepare('SELECT start_time,end_time FROM frequencies')
+        .all()
+        .map((row) => ({ ...row })),
       [{ start_time: '23:00:00', end_time: '22:00:00' }],
     );
     const messages = events.flatMap((event) =>
@@ -119,7 +127,7 @@ for (const adapter of ['native', 'kysely'] as const) {
       false,
     );
     assert.equal(
-      database.prepare('SELECT stop_name FROM stops').pluck().get(),
+      database.prepare('SELECT stop_name FROM stops').get()?.stop_name,
       'Original',
     );
 
@@ -132,12 +140,12 @@ for (const adapter of ['native', 'kysely'] as const) {
       code: GtfsErrorCode.DATABASE_OPERATION_FAILED,
     });
     assert.equal(
-      database.prepare('SELECT stop_name FROM stops').pluck().get(),
+      database.prepare('SELECT stop_name FROM stops').get()?.stop_name,
       'Original',
     );
     const kept = await run({ mode: 'off', onDuplicateKey: 'keep-first' });
     assert.equal(
-      database.prepare('SELECT stop_name FROM stops').pluck().get(),
+      database.prepare('SELECT stop_name FROM stops').get()?.stop_name,
       'First',
     );
     assert.equal(
@@ -162,7 +170,10 @@ for (const adapter of ['native', 'kysely'] as const) {
       return true;
     });
     assert.deepEqual(
-      database.prepare('SELECT stop_id,stop_name FROM stops').all(),
+      database
+        .prepare('SELECT stop_id,stop_name FROM stops')
+        .all()
+        .map((row) => ({ ...row })),
       [{ stop_id: '001', stop_name: 'First' }],
     );
   });
@@ -190,9 +201,9 @@ test('off staging does not populate validation reference or primary-key storage'
       valid: true,
       shouldReject: false,
     });
-    const database = new Database(
+    const database = new DatabaseSync(
       path.join(staged.directory, 'records.sqlite'),
-      { readonly: true },
+      { readOnly: true },
     );
     try {
       for (const table of [
@@ -201,7 +212,8 @@ test('off staging does not populate validation reference or primary-key storage'
         'reference_values',
       ]) {
         assert.equal(
-          database.prepare(`SELECT count(*) FROM ${table}`).pluck().get(),
+          database.prepare(`SELECT count(*) AS total FROM ${table}`).get()
+            ?.total,
           0,
         );
       }
@@ -215,7 +227,7 @@ test('off staging does not populate validation reference or primary-key storage'
 
 test('off switches unknown-field policies without changing the schema and preserves existing data on rejection', async (t) => {
   const directory = await fixture(t);
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const run = (onUnknownField: 'reject' | 'discard' | 'preserve') =>
     importGtfs({
@@ -235,7 +247,8 @@ test('off switches unknown-field policies without changing the schema and preser
   });
   const result = await run('discard');
   assert.equal(
-    database.prepare('SELECT _unknown_fields FROM stops').pluck().get(),
+    database.prepare('SELECT _unknown_fields FROM stops').get()
+      ?._unknown_fields,
     null,
   );
   assert.equal(result.validation.samples.length, 1);
@@ -246,20 +259,23 @@ test('off switches unknown-field policies without changing the schema and preser
   const columns = database.prepare('PRAGMA table_info(stops)').all();
   assert.equal((await run('preserve')).success, true);
   assert.equal(
-    database.prepare('SELECT _unknown_fields FROM stops').pluck().get(),
+    database.prepare('SELECT _unknown_fields FROM stops').get()
+      ?._unknown_fields,
     '{"custom":"extra"}',
   );
   await assert.rejects(run('reject'), {
     code: GtfsErrorCode.VALIDATION_FAILED,
   });
   assert.equal(
-    database.prepare('SELECT _unknown_fields FROM stops').pluck().get(),
+    database.prepare('SELECT _unknown_fields FROM stops').get()
+      ?._unknown_fields,
     '{"custom":"extra"}',
   );
   assert.deepEqual(database.prepare('PRAGMA table_info(stops)').all(), columns);
   assert.equal((await run('discard')).success, true);
   assert.equal(
-    database.prepare('SELECT _unknown_fields FROM stops').pluck().get(),
+    database.prepare('SELECT _unknown_fields FROM stops').get()
+      ?._unknown_fields,
     null,
   );
   assert.deepEqual(database.prepare('PRAGMA table_info(stops)').all(), columns);
@@ -284,7 +300,7 @@ for (const scenario of [
 ] as const) {
   test(`off reports ${scenario.name} without losing the existing source`, async (t) => {
     const directory = await fixture(t);
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     const config = {
       database: { client: database },
@@ -295,7 +311,10 @@ for (const scenario of [
     await writeFile(path.join(directory, 'stops.txt'), scenario.csv);
     await assert.rejects(importGtfs(config), { code: scenario.code });
     assert.deepEqual(
-      database.prepare('SELECT stop_id,stop_name FROM stops').all(),
+      database
+        .prepare('SELECT stop_id,stop_name FROM stops')
+        .all()
+        .map((row) => ({ ...row })),
       [{ stop_id: '001', stop_name: 'Original' }],
     );
   });

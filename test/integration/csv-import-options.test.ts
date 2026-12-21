@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   Gtfs,
   importGtfs,
@@ -12,7 +12,7 @@ import {
   isGtfsError,
 } from '../../src/index.ts';
 test('unsupported CSV options reject before downloads, reads, or source replacement', async (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   database.exec(
     "CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES ('original')",
@@ -67,9 +67,13 @@ test('unsupported CSV options reject before downloads, reads, or source replacem
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(read.mock.callCount(), 0);
   prepare.mock.restore();
-  assert.deepEqual(database.prepare('SELECT value FROM sentinel').all(), [
-    { value: 'original' },
-  ]);
+  assert.deepEqual(
+    database
+      .prepare('SELECT value FROM sentinel')
+      .all()
+      .map((row) => ({ ...row })),
+    [{ value: 'original' }],
+  );
 });
 test('source-local CSV options preserve IDs and normalized values through an instance import', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-csv-contract-'));

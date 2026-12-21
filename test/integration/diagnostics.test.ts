@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { configIssueDetails } from '../helpers/config-issues.ts';
 import {
   Gtfs,
@@ -126,11 +127,11 @@ for (const mode of ['strict', 'permissive'] as const) {
 for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter} write failures preserve typed positions in import results and reporter errors`, async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-diagnostics-'));
-    const native = new Database(':memory:');
+    const native = new DatabaseSync(':memory:');
     const client =
       adapter === 'native'
         ? native
-        : new Kysely({ dialect: new SqliteDialect({ database: native }) });
+        : new Kysely({ dialect: createSqliteDialect(native) });
     const events: GtfsReportEvent[] = [];
     const gtfs = new Gtfs({
       database: { client },

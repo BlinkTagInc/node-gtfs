@@ -477,3 +477,13 @@ export function getGtfsTableStoragePlan(
   }
   return table;
 }
+
+/** SQLite computes service times on write. Other backends receive projected values. */
+export function getWritableColumns(
+  plan: GtfsStoragePlan,
+  table: GtfsTableStoragePlan,
+) {
+  return plan.dialect === 'sqlite'
+    ? table.columns.filter((column) => column.generatedValue === undefined)
+    : table.columns;
+}

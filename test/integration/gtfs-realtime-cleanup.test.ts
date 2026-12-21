@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, sql } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, sql } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode } from '../../src/index.ts';
 import { cleanupGtfsRealtime } from '../../src/kysely.ts';
 
@@ -81,10 +82,10 @@ async function seedExpirationRows(gtfs: Gtfs): Promise<void> {
 
 describe('portable GTFS-Realtime expiration cleanup', () => {
   test('rejects unknown and malformed cleanup options before querying', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     let queryCount = 0;
     const database = new Kysely<Record<string, Record<string, unknown>>>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
       log() {
         queryCount += 1;
       },
@@ -241,7 +242,7 @@ describe('portable GTFS-Realtime expiration cleanup', () => {
   });
 
   test('rolls child cleanup back when a later delete fails', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const gtfs = new Gtfs({
       database: {
         client: sqlite,
@@ -281,13 +282,15 @@ describe('portable GTFS-Realtime expiration cleanup', () => {
       );
       assert.equal(
         sqlite
-          .prepare('select count(*) from trip_update_stop_time_updates')
-          .pluck()
-          .get(),
+          .prepare(
+            'select count(*) AS total from trip_update_stop_time_updates',
+          )
+          .get()?.total,
         1,
       );
       assert.equal(
-        sqlite.prepare('select count(*) from trip_updates').pluck().get(),
+        sqlite.prepare('select count(*) AS total from trip_updates').get()
+          ?.total,
         1,
       );
     } finally {

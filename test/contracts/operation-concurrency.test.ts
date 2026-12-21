@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import {
   Kysely,
   MysqlDialect,
   PostgresDialect,
-  SqliteDialect,
   sql,
   type DatabaseConnection,
 } from 'kysely';
 import mysql from 'mysql2';
 import pg from 'pg';
 import Cursor from 'pg-cursor';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/database.ts';
 import { createDeferred } from '../helpers/deferred.ts';
@@ -320,9 +320,9 @@ for (const dialect of ['postgres', 'mysql'] as const) {
 
 for (const adapter of ['native', 'kysely'] as const) {
   test(`${adapter} SQLite keeps reads outside a pending callback transaction`, async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const database = new Kysely<GtfsDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const gtfs = new Gtfs({
       database: { client: adapter === 'native' ? sqlite : database },

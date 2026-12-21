@@ -3,10 +3,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, PostgresDialect, MysqlDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, PostgresDialect, MysqlDialect } from 'kysely';
 import pg from 'pg';
 import mysql from 'mysql2';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/database.ts';
 import { encodeRealtimeFeed } from '../helpers/realtime-feed.ts';
@@ -36,7 +37,7 @@ for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
         },
         dialect:
           dialect === 'sqlite'
-            ? new SqliteDialect({ database: new Database(':memory:') })
+            ? createSqliteDialect(new DatabaseSync(':memory:'))
             : dialect === 'postgres'
               ? new PostgresDialect({
                   pool: new pg.Pool({ connectionString: url!, max: 1 }),

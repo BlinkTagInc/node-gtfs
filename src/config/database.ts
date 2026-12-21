@@ -1,3 +1,4 @@
+import { SQLITE_DURABILITY_MODES } from '../database/sqlite/durability.ts';
 import {
   addConfigIssue,
   type ConfigValidationContext as ValidationContext,
@@ -37,7 +38,7 @@ export function resolveDatabase<DB>(
     database.durability,
     'database.durability',
     context,
-    ['safe', 'unsafe-bulk'] as const,
+    SQLITE_DURABILITY_MODES,
     DEFAULT_GTFS_DATABASE_CONFIG.durability,
   );
 

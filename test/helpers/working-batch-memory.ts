@@ -1,9 +1,9 @@
 // Replays a wide working batch in the heap-limited validation-storage test subprocess.
 import assert from 'node:assert/strict';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { createGtfsWorkingBatches } from '../../src/schedule/import/staging/batches.ts';
 
-const database = new Database(':memory:');
+const database = new DatabaseSync(':memory:');
 try {
   const batches = createGtfsWorkingBatches(database, 'records');
   const fields = Object.fromEntries(

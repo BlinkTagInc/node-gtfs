@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import { createGtfsConfigError } from '../../diagnostics/errors.ts';
 import { quoteSqliteIdentifier } from './identifier.ts';
 import {
@@ -22,47 +22,49 @@ interface SqlitePragmaSnapshot {
 
 /** Reads the connection settings covered by the public durability contract. */
 export function inspectSqlitePragmas(
-  database: Database.Database,
+  database: DatabaseSync,
 ): SqlitePragmaSnapshot {
   return {
-    journalMode: database.pragma('journal_mode', { simple: true }) as string,
-    synchronous: database.pragma('synchronous', { simple: true }) as number,
-    foreignKeys: database.pragma('foreign_keys', { simple: true }) as number,
-    tempStore: database.pragma('temp_store', { simple: true }) as number,
-    cacheSize: database.pragma('cache_size', { simple: true }) as number,
-    lockingMode: database.pragma('locking_mode', { simple: true }) as string,
-    readUncommitted: database.pragma('read_uncommitted', {
-      simple: true,
-    }) as number,
+    journalMode: database.prepare('PRAGMA journal_mode').get()
+      ?.journal_mode as string,
+    synchronous: database.prepare('PRAGMA synchronous').get()
+      ?.synchronous as number,
+    foreignKeys: database.prepare('PRAGMA foreign_keys').get()
+      ?.foreign_keys as number,
+    tempStore: database.prepare('PRAGMA temp_store').get()
+      ?.temp_store as number,
+    cacheSize: database.prepare('PRAGMA cache_size').get()
+      ?.cache_size as number,
+    lockingMode: database.prepare('PRAGMA locking_mode').get()
+      ?.locking_mode as string,
+    readUncommitted: database.prepare('PRAGMA read_uncommitted').get()
+      ?.read_uncommitted as number,
   };
 }
 
 /** Applies the safe defaults only to a connection created by node-GTFS. */
 export function configureOwnedSqliteConnection(
-  database: Database.Database,
+  database: DatabaseSync,
   path: string,
 ): void {
   if (path !== ':memory:') {
-    database.pragma('journal_mode = WAL');
-    database.pragma('synchronous = FULL');
+    database.exec('PRAGMA journal_mode = WAL');
+    database.exec('PRAGMA synchronous = FULL');
   }
 
-  database.pragma('foreign_keys = ON');
-  database.pragma('locking_mode = NORMAL');
-  database.pragma('read_uncommitted = OFF');
+  database.exec('PRAGMA foreign_keys = ON');
+  database.exec('PRAGMA locking_mode = NORMAL');
+  database.exec('PRAGMA read_uncommitted = OFF');
 }
 
-function setJournalMode(
-  database: Database.Database,
-  journalMode: string,
-): void {
-  // better-sqlite3 enables SQLite defensive mode. Temporarily disabling that
+function setJournalMode(database: DatabaseSync, journalMode: string): void {
+  // SQLite defensive mode is enabled by default. Temporarily disabling that
   // guard is required for the explicitly requested journal_mode = OFF only.
-  database.unsafeMode(true);
+  database.enableDefensive(false);
   withSyncDatabaseCleanup(
-    () => database.pragma(`journal_mode = ${journalMode}`),
+    () => database.exec(`PRAGMA journal_mode = ${journalMode}`),
     () => {
-      database.unsafeMode(false);
+      database.enableDefensive(true);
     },
   );
 }
@@ -71,10 +73,12 @@ function setJournalMode(
  * Enters the explicitly unsafe bulk-load policy and returns an idempotent
  * restoration callback. Callers must restrict this to disposable owned data.
  */
-export function beginUnsafeBulkSqlite(database: Database.Database): () => void {
+export function beginUnsafeBulkSqlite(database: DatabaseSync): () => void {
   // Check all user tables, not just enabled GTFS tables: disabling the journal
   // also removes recovery protection for unrelated data in this database.
-  const schemas = database.pragma('database_list') as { name: string }[];
+  const schemas = database.prepare('PRAGMA database_list').all() as {
+    name: string;
+  }[];
   for (const { name } of schemas) {
     const schema = quoteSqliteIdentifier(name);
     const tables = database
@@ -104,18 +108,20 @@ export function beginUnsafeBulkSqlite(database: Database.Database): () => void {
       return;
     }
     setJournalMode(database, previous.journalMode);
-    database.pragma(`synchronous = ${previous.synchronous}`);
-    database.pragma(`foreign_keys = ${previous.foreignKeys ? 'ON' : 'OFF'}`);
-    database.pragma(`locking_mode = ${previous.lockingMode}`);
-    database.pragma(
-      `read_uncommitted = ${previous.readUncommitted ? 'ON' : 'OFF'}`,
+    database.exec(`PRAGMA synchronous = ${previous.synchronous}`);
+    database.exec(
+      `PRAGMA foreign_keys = ${previous.foreignKeys ? 'ON' : 'OFF'}`,
+    );
+    database.exec(`PRAGMA locking_mode = ${previous.lockingMode}`);
+    database.exec(
+      `PRAGMA read_uncommitted = ${previous.readUncommitted ? 'ON' : 'OFF'}`,
     );
     restored = true;
   };
 
   try {
     setJournalMode(database, 'OFF');
-    database.pragma('synchronous = OFF');
+    database.exec('PRAGMA synchronous = OFF');
   } catch (error: unknown) {
     try {
       restore();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   compiledTableRegistry,
@@ -165,7 +165,7 @@ describe('manifest-driven GTFS validation', () => {
   });
 
   it('stores preserved unknown values and reports a stable notice', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       const report = await importGtfs({
         database: { client: db },
@@ -206,7 +206,7 @@ describe('manifest-driven GTFS validation', () => {
   });
 
   it('can continue with a later independent source after strict failure', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       const report = await importGtfs({
         database: { client: db },
@@ -240,9 +240,8 @@ describe('manifest-driven GTFS validation', () => {
         reporting: { level: 'silent' },
       });
       const agencyCount = db
-        .prepare('SELECT COUNT(*) FROM agency')
-        .pluck()
-        .get();
+        .prepare('SELECT COUNT(*) AS total FROM agency')
+        .get()?.total;
 
       assert.equal(agencyCount, 1);
       assert.equal(

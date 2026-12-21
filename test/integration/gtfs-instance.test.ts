@@ -1,24 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { fixtureExtensions } from '../fixtures/extensions.ts';
-import {
-  Kysely,
-  MysqlDialect,
-  PostgresDialect,
-  SqliteDialect,
-  sql,
-} from 'kysely';
+import { Kysely, MysqlDialect, PostgresDialect, sql } from 'kysely';
 
 import { Gtfs, GtfsErrorCode, type GtfsReportEvent } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import { digestGtfsCanonicalKey } from '../../src/database/storage/key.ts';
 import { compiledTables } from '../../src/schema/table-registry.ts';
 
-function sqliteKysely(client: Database.Database): Kysely<GtfsDatabase> {
+function sqliteKysely(client: DatabaseSync): Kysely<GtfsDatabase> {
   return new Kysely<GtfsDatabase>({
-    dialect: new SqliteDialect({ database: client }),
+    dialect: createSqliteDialect(client),
   });
 }
 
@@ -161,7 +156,7 @@ describe('Gtfs instance', () => {
   });
 
   test('uses one schema lifecycle on raw SQLite and Kysely connections', async () => {
-    const rawSqlite = new Database(':memory:');
+    const rawSqlite = new DatabaseSync(':memory:');
     const rawInstance = new Gtfs({
       database: {
         client: rawSqlite,
@@ -169,7 +164,7 @@ describe('Gtfs instance', () => {
       reporting: { level: 'silent' },
       extensions: fixtureExtensions,
     });
-    const portableSqlite = new Database(':memory:');
+    const portableSqlite = new DatabaseSync(':memory:');
     const portableDb = sqliteKysely(portableSqlite);
     const portableInstance = new Gtfs({
       database: {
@@ -191,8 +186,8 @@ describe('Gtfs instance', () => {
              WHERE type = 'table' AND name LIKE 'realtime_%'
              ORDER BY name`,
           )
-          .pluck()
-          .all(),
+          .all()
+          .map((row) => row.name),
         [
           'realtime_feed_entities',
           'realtime_feeds',
@@ -213,14 +208,14 @@ describe('Gtfs instance', () => {
 
   test('exposes the same lifecycle metadata for matching Kysely dialects without connecting', async () => {
     for (const dialect of ['sqlite', 'postgres', 'mysql'] as const) {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const pool = async (): Promise<never> => {
         throw new Error('Metadata access must not open a database connection');
       };
       const db = new Kysely<GtfsDatabase>({
         dialect:
           dialect === 'sqlite'
-            ? new SqliteDialect({ database: sqlite })
+            ? createSqliteDialect(sqlite)
             : dialect === 'postgres'
               ? new PostgresDialect({ pool })
               : new MysqlDialect({ pool }),
@@ -237,9 +232,9 @@ describe('Gtfs instance', () => {
         assert.equal(Object.isFrozen(gtfs.reporting), true);
       } finally {
         await gtfs.close();
-        assert.equal(sqlite.open, true);
+        assert.equal(sqlite.isOpen, true);
         await db.destroy();
-        if (sqlite.open) {
+        if (sqlite.isOpen) {
           sqlite.close();
         }
       }
@@ -247,17 +242,17 @@ describe('Gtfs instance', () => {
   });
 
   test('closes only connections opened by the instance', async () => {
-    const borrowedRaw = new Database(':memory:');
+    const borrowedRaw = new DatabaseSync(':memory:');
     const borrowedRawInstance = new Gtfs({
       database: {
         client: borrowedRaw,
       },
     });
     await borrowedRawInstance.close();
-    assert.equal(borrowedRaw.open, true);
+    assert.equal(borrowedRaw.isOpen, true);
     borrowedRaw.close();
 
-    const borrowedSqlite = new Database(':memory:');
+    const borrowedSqlite = new DatabaseSync(':memory:');
     const borrowedDb = sqliteKysely(borrowedSqlite);
     const borrowedInstance = new Gtfs({
       database: {
@@ -265,10 +260,10 @@ describe('Gtfs instance', () => {
       },
     });
     await borrowedInstance.close();
-    assert.equal(borrowedSqlite.open, true);
+    assert.equal(borrowedSqlite.isOpen, true);
     await borrowedDb.destroy();
 
-    const anotherBorrowedSqlite = new Database(':memory:');
+    const anotherBorrowedSqlite = new DatabaseSync(':memory:');
     const anotherBorrowedDb = sqliteKysely(anotherBorrowedSqlite);
     const anotherBorrowedInstance = new Gtfs({
       database: {
@@ -279,7 +274,7 @@ describe('Gtfs instance', () => {
       callback: (db) => sql`select 1`.execute(db),
     });
     await anotherBorrowedInstance.close();
-    assert.equal(anotherBorrowedSqlite.open, true);
+    assert.equal(anotherBorrowedSqlite.isOpen, true);
     await anotherBorrowedDb.destroy();
 
     const ownedInstance = new Gtfs({
@@ -291,7 +286,7 @@ describe('Gtfs instance', () => {
   });
 
   test('serializes callbacks with lifecycle and waits for them before close', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const gtfs = new Gtfs({
       database: {
         client: sqlite,
@@ -330,7 +325,7 @@ describe('Gtfs instance', () => {
     await Promise.all([first, schema, second, closing]);
     assert.deepEqual(events, ['first:start', 'first:end', 'second']);
     assert.equal(gtfs.isClosed, true);
-    assert.equal(sqlite.open, true);
+    assert.equal(sqlite.isOpen, true);
     sqlite.close();
   });
 

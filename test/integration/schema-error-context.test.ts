@@ -3,9 +3,10 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, importGtfs } from '../../src/index.ts';
 import { GtfsErrorCode, isGtfsError } from '../../src/diagnostics/errors.ts';
 import { assertCompatibleGtfsSchema } from '../../src/database/schema-lifecycle.ts';
@@ -17,14 +18,14 @@ for (const adapter of ['native', 'kysely'] as const) {
       await mkdtemp(path.join(tmpdir(), 'gtfs-schema-error-')),
     );
     const databasePath = path.join(directory, 'existing.sqlite');
-    const sqlite = new Database(databasePath);
+    const sqlite = new DatabaseSync(databasePath);
     sqlite.exec(
       "CREATE TABLE agency (sentinel TEXT); INSERT INTO agency VALUES ('kept')",
     );
     const client =
       adapter === 'native'
         ? sqlite
-        : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+        : new Kysely({ dialect: createSqliteDialect(sqlite) });
     const options = {
       database: { client },
       extensions: ['gtfs-realtime'] as const,
@@ -77,9 +78,13 @@ for (const adapter of ['native', 'kysely'] as const) {
             }
             return true;
           });
-          assert.deepEqual(sqlite.prepare('SELECT * FROM agency').all(), [
-            { sentinel: 'kept' },
-          ]);
+          assert.deepEqual(
+            sqlite
+              .prepare('SELECT * FROM agency')
+              .all()
+              .map((row) => ({ ...row })),
+            [{ sentinel: 'kept' }],
+          );
         });
       }
       assert.equal(fetch.mock.callCount(), 0);
@@ -100,7 +105,7 @@ test('schema errors resolve a configured relative SQLite path', async () => {
     await mkdtemp(path.join(tmpdir(), 'gtfs-schema-path-')),
   );
   const databasePath = path.join(directory, 'existing.sqlite');
-  const sqlite = new Database(databasePath);
+  const sqlite = new DatabaseSync(databasePath);
   sqlite.exec('CREATE TABLE agency (sentinel TEXT)');
   sqlite.close();
   try {

@@ -1,20 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import {
-  Kysely,
-  MysqlQueryCompiler,
-  PostgresQueryCompiler,
-  SqliteDialect,
-  sql,
-} from 'kysely';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { Kysely, MysqlQueryCompiler, PostgresQueryCompiler, sql } from 'kysely';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { compileNullSafeKeyMembership } from '../../src/query/key-membership.ts';
 
 test('key membership is two-valued for nullable source and target keys, including negation', async (t) => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   t.after(() => database.destroy());
   sqlite.exec(`
@@ -81,7 +76,10 @@ test('key membership is two-valued for nullable source and target keys, includin
           from source_keys as origin order by origin.ordinal
         `.compile(database);
         assert.deepEqual(
-          sqlite.prepare(query.sql).all(query.parameters),
+          sqlite
+            .prepare(query.sql)
+            .all(...(query.parameters as SQLInputValue[]))
+            .map((row) => ({ ...row })),
           sourceKeys.map((sourceKey, ordinal) => {
             const matched = Number(
               targets.some(

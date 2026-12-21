@@ -3,7 +3,7 @@ import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { stringify } from 'csv-stringify/sync';
 import {
   Gtfs,
@@ -132,7 +132,7 @@ for (const [label, contents, code, field] of [
   });
 }
 test('native SQLite preserves all v1 files and rejects mixed-version databases', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   try {
     await verifyTodsV1RoundTrip({ client: database });
   } finally {
@@ -142,7 +142,7 @@ test('native SQLite preserves all v1 files and rejects mixed-version databases',
 for (const withCurrentSource of [false, true]) {
   test(`auto leaves v1 disabled with one grouped warning; current source=${withCurrentSource}`, async () => {
     const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-tods-auto-'));
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       const legacyPath = path.join(directory, 'v1');
       await cp(completeFixturePath, legacyPath, { recursive: true });
@@ -182,15 +182,16 @@ for (const withCurrentSource of [false, true]) {
       assert.match(notices[0]?.message ?? '', /tods-v1/);
       const tableNames = database
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-        .pluck()
-        .all();
+        .all()
+        .map((row) => row.name);
       assert.equal(tableNames.includes('run_event'), false);
       assert.equal(tableNames.includes('run_events'), withCurrentSource);
       if (withCurrentSource) {
         assert.deepEqual(
           database
             .prepare('SELECT source_id, vehicle_id FROM tods_vehicles')
-            .all(),
+            .all()
+            .map((row) => ({ ...row })),
           [{ source_id: 'current', vehicle_id: 'BUS1' }],
         );
       }
@@ -204,7 +205,7 @@ test('TODS supplements preserve partial rows, blanks, exact field names, and del
   const directory = await mkdtemp(
     path.join(tmpdir(), 'gtfs-tods-supplements-'),
   );
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     extensions: ['tods'],

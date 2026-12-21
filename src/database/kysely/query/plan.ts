@@ -19,9 +19,18 @@ export function getComparisonStorageName(field: PortableQueryField): string {
     : field.storageName;
 }
 
+const fieldsByTable = new WeakMap<
+  CompiledGtfsTable,
+  ReadonlyMap<string, PortableQueryField>
+>();
+
 export function getPortableQueryFields(
   table: CompiledGtfsTable,
 ): ReadonlyMap<string, PortableQueryField> {
+  const cached = fieldsByTable.get(table);
+  if (cached !== undefined) {
+    return cached;
+  }
   const fields = new Map<string, PortableQueryField>([
     [
       GTFS_SOURCE_ID_COLUMN,
@@ -56,6 +65,10 @@ export function getPortableQueryFields(
     });
   }
 
+  for (const field of fields.values()) {
+    Object.freeze(field);
+  }
+  fieldsByTable.set(table, fields);
   return fields;
 }
 
@@ -74,7 +87,7 @@ export function resolvePortableQueryField(
   return field;
 }
 
-function validatePageValue(
+export function validatePageValue(
   name: 'limit' | 'offset',
   value: number | undefined,
 ): void {
@@ -89,13 +102,13 @@ function validatePageValue(
   }
 }
 
-export function compilePortableQueryPlan(
+export function resolveSelectedFields(
   table: CompiledGtfsTable,
-  options: PortableFindManyOptions,
-): PortableQueryPlan {
+  select?: readonly string[],
+) {
   const fields = getPortableQueryFields(table);
   const manifest = gtfsManifest[table.tableName as keyof typeof gtfsManifest];
-  const selectedNames = options.select ?? manifest.defaultSelectedFields;
+  const selectedNames = select ?? manifest.defaultSelectedFields;
   if (selectedNames.length === 0) {
     throw createGtfsQueryError(
       '`select` must contain at least one public field',
@@ -112,34 +125,45 @@ export function compilePortableQueryPlan(
     );
   }
 
+  return selectedNames.map((field) =>
+    resolvePortableQueryField(fields, table.tableName, field),
+  );
+}
+
+export function resolveOrderBy(
+  table: CompiledGtfsTable,
+  orderBy: PortableFindManyOptions['orderBy'],
+): PortableQueryPlan['orderBy'] {
+  const fields = getPortableQueryFields(table);
+  return (orderBy ?? []).map(({ field, direction = 'asc' }) => {
+    if (direction !== 'asc' && direction !== 'desc') {
+      throw createGtfsQueryError(
+        `Invalid sort direction ${JSON.stringify(direction)} for ${JSON.stringify(field)}; expected "asc" or "desc"`,
+        {
+          table: table.tableName,
+          field,
+          direction,
+          expectedDirections: ['asc', 'desc'],
+        },
+      );
+    }
+    return {
+      field: resolvePortableQueryField(fields, table.tableName, field),
+      direction,
+    };
+  });
+}
+
+export function compilePortableQueryPlan(
+  table: CompiledGtfsTable,
+  options: PortableFindManyOptions,
+): PortableQueryPlan {
   validatePageValue('limit', options.limit);
   validatePageValue('offset', options.offset);
-
-  const orderBy = (options.orderBy ?? []).map(
-    ({ field, direction = 'asc' }) => {
-      if (direction !== 'asc' && direction !== 'desc') {
-        throw createGtfsQueryError(
-          `Invalid sort direction ${JSON.stringify(direction)} for ${JSON.stringify(field)}; expected "asc" or "desc"`,
-          {
-            table: table.tableName,
-            field,
-            direction,
-            expectedDirections: ['asc', 'desc'],
-          },
-        );
-      }
-      return {
-        field: resolvePortableQueryField(fields, table.tableName, field),
-        direction,
-      };
-    },
-  );
-
   return {
-    selectedFields: selectedNames.map((field) =>
-      resolvePortableQueryField(fields, table.tableName, field),
-    ),
-    orderBy,
+    selectedFields: resolveSelectedFields(table, options.select),
+    orderBy: resolveOrderBy(table, options.orderBy),
+    ...(options.where === undefined ? {} : { where: options.where }),
     ...(options.limit === undefined ? {} : { limit: options.limit }),
     ...(options.offset === undefined ? {} : { offset: options.offset }),
   };

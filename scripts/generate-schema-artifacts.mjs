@@ -39,7 +39,7 @@ artifacts.set(
   'test/fixtures/sqlite-schema.json',
   `${JSON.stringify(createSqliteSchemaSnapshot(), null, 2)}\n`,
 );
-for (const dialect of ['sqlite', 'postgres', 'mysql']) {
+for (const dialect of ['postgres', 'mysql']) {
   artifacts.set(
     `test/fixtures/kysely-${dialect}-schema.json`,
     await format(JSON.stringify(await createKyselySchemaSnapshot(dialect)), {

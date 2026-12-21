@@ -11,6 +11,9 @@ import type {
 } from '../database/kysely/query/types.ts';
 import {
   compilePortableQueryPlan,
+  resolveSelectedFields,
+  resolveOrderBy,
+  validatePageValue,
   getComparisonStorageName,
 } from '../database/kysely/query/plan.ts';
 import {
@@ -115,8 +118,7 @@ function prepareRepositoryQuery<DB>(
       ],
     };
     // Equality and semantic predicates are already compiled.
-    const { filters: _filters, ...input } = state;
-    return { readContext, input };
+    return { readContext, plan: inputPlan };
   };
 }
 
@@ -151,21 +153,21 @@ export function createGtfsRepository<DB>(
         method,
       });
     }
-    compilePortableQueryPlan(table, { select: fields as string[] });
+    resolveSelectedFields(table, fields as string[]);
     return Object.freeze([...fields]) as readonly string[];
   };
   const execute = (state: QueryState) => {
     const prepareQuery = prepareRepositoryQuery(context, state);
     return context.databaseOperation(async (database) => {
-      const { readContext, input } = await prepareQuery(database);
-      return executePortableFindMany(readContext, input);
+      const { readContext, plan } = await prepareQuery(database);
+      return executePortableFindMany(readContext, plan);
     });
   };
   const stream = (state: QueryState) => {
     const prepareQuery = prepareRepositoryQuery(context, state);
     return context.databaseStream(async function* (database) {
-      const { readContext, input } = await prepareQuery(database);
-      yield* streamPortableQueryRows(readContext, input);
+      const { readContext, plan } = await prepareQuery(database);
+      yield* streamPortableQueryRows(readContext, plan);
     });
   };
   const build = (state: QueryState): object => {
@@ -209,12 +211,12 @@ export function createGtfsRepository<DB>(
             Object.freeze({ ...entry }),
           ),
         );
-        compilePortableQueryPlan(table, { orderBy });
+        resolveOrderBy(table, orderBy);
         return next({ orderBy });
       },
       limit(...args: unknown[]) {
         arity('limit', args, 1);
-        compilePortableQueryPlan(table, { limit: args[0] as number });
+        validatePageValue('limit', args[0] as number);
         if (args[0] === undefined) {
           return invalid('limit() requires a non-negative safe integer');
         }
@@ -222,7 +224,7 @@ export function createGtfsRepository<DB>(
       },
       offset(...args: unknown[]) {
         arity('offset', args, 1);
-        compilePortableQueryPlan(table, { offset: args[0] as number });
+        validatePageValue('offset', args[0] as number);
         if (args[0] === undefined) {
           return invalid('offset() requires a non-negative safe integer');
         }
@@ -237,8 +239,8 @@ export function createGtfsRepository<DB>(
           count: true,
         });
         return context.databaseOperation(async (database) => {
-          const { readContext, input } = await prepareQuery(database);
-          return executePortableCount(readContext, input);
+          const { readContext, plan } = await prepareQuery(database);
+          return executePortableCount(readContext, plan);
         });
       },
       tableName: table.tableName,

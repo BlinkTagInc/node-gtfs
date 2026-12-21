@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { importGtfs } from '../../src/operations.ts';
 import { describe, it } from 'node:test';
 import { Gtfs } from '../../src/instance.ts';
@@ -36,7 +37,7 @@ describe('canonical nullable storage keys:', () => {
   });
   it('enforces the same nulls-not-distinct matrix for every declared table in SQLite', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-portable-key-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       await writePortableKeyFixture(fixturePath);
       await importGtfs({
@@ -106,9 +107,9 @@ describe('canonical nullable storage keys:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-portable-key-kysely-'),
     );
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<Record<string, Record<string, unknown>>>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     try {
       await writePortableKeyFixture(fixturePath);
@@ -152,7 +153,7 @@ describe('canonical nullable storage keys:', () => {
     const fixturePath = mkdtempSync(
       path.join(tmpdir(), 'gtfs-portable-key-reject-'),
     );
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       await writePortableKeyFixture(fixturePath);
       await assert.rejects(async () =>

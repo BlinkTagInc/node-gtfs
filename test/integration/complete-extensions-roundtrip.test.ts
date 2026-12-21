@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { exportGtfs } from '../../src/index.ts';
 import { fixtureExtensions } from '../fixtures/extensions.ts';
 import {
@@ -53,7 +53,7 @@ describe('complete optional-extension round trips', () => {
         path.join(tmpdir(), 'gtfs-extension-roundtrip-'),
       );
       t.after(() => rm(directory, { recursive: true, force: true }));
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(() => database.close());
       const sourceId = 'extension-source';
       const feedPath = path.join(directory, 'feed');
@@ -89,7 +89,7 @@ describe('complete optional-extension round trips', () => {
         path.join(tmpdir(), 'gtfs-extension-auto-'),
       );
       t.after(() => rm(directory, { recursive: true, force: true }));
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(() => database.close());
       const feedPath = path.join(directory, 'feed');
       await writeExtensionFeed(feedPath, extension);
@@ -106,7 +106,7 @@ describe('complete optional-extension round trips', () => {
     const directory = await mkdtemp(
       path.join(tmpdir(), 'gtfs-extension-union-'),
     );
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       const sources = [];
       for (const extension of extensions) {

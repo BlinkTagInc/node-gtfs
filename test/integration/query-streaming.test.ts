@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsError } from '../../src/index.ts';
 
 async function fixture() {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -16,6 +18,53 @@ async function fixture() {
   return { database, gtfs };
 }
 
+test('buffered and streamed reads reuse ordinary rows and normalize custom client rows', async (t) => {
+  const database = new DatabaseSync(':memory:');
+  const ordinary = { trip_id: 'a' };
+  const client = new Kysely({
+    dialect: createSqliteDialect(database),
+    plugins: [
+      {
+        transformQuery: ({ node }) => node,
+        async transformResult({ result }) {
+          return {
+            ...result,
+            rows: result.rows.map((row) => {
+              if (row.trip_id === 'a') {
+                return ordinary;
+              }
+              if (row.trip_id === 'b') {
+                return { __proto__: null, trip_id: 'b' };
+              }
+              return row;
+            }),
+          };
+        },
+      },
+    ],
+  });
+  const gtfs = new Gtfs({ database: { client } });
+  t.after(async () => {
+    await gtfs.close();
+    await client.destroy();
+  });
+  await gtfs.schema.ensure();
+  database.exec(`INSERT INTO trips (source_id, trip_id, route_id, service_id)
+    VALUES ('north', 'a', 'red', 'weekday'), ('north', 'b', 'red', 'weekday')`);
+  const query = gtfs.schedule.trips
+    .select('trip_id')
+    .orderBy([{ field: 'trip_id' }]);
+  assert.equal(await query.first(), ordinary);
+  const streamed = [];
+  for await (const row of query.stream()) {
+    streamed.push(row);
+  }
+  for (const rows of [await query.all(), streamed]) {
+    assert.equal(rows[0], ordinary);
+    assert.deepEqual(rows[1], { trip_id: 'b' });
+  }
+});
+
 test('first and firstOrThrow fetch at most one row, respect paging and preserve errors', async (t) => {
   const { database, gtfs } = await fixture();
   const bufferedRowCounts: number[] = [];
@@ -24,7 +73,7 @@ test('first and firstOrThrow fetch at most one row, respect paging and preserve 
     const statement = prepare(query);
     if (query.includes('from "trips"')) {
       const all = statement.all.bind(statement);
-      t.mock.method(statement, 'all', (...parameters: unknown[]) => {
+      t.mock.method(statement, 'all', (...parameters: SQLInputValue[]) => {
         const rows = all(...parameters);
         bufferedRowCounts.push(rows.length);
         return rows;
@@ -143,7 +192,7 @@ test('iteration pulls rows on demand without calling the buffered driver method'
       t.mock.method(statement, 'all', () =>
         assert.fail('Streaming must not collect the query result'),
       );
-      t.mock.method(statement, 'iterate', function* (...args: unknown[]) {
+      t.mock.method(statement, 'iterate', function* (...args: SQLInputValue[]) {
         try {
           for (const row of iterate(...args)) {
             read += 1;
@@ -236,7 +285,7 @@ test(
         await gtfs[method]();
         assert.equal(gtfs.isClosed, true);
         assert.equal((await iterator.next()).done, true);
-        assert.equal(database.open, true);
+        assert.equal(database.isOpen, true);
         database.exec('DELETE FROM trips');
         await assert.rejects(
           () => gtfs.schedule.trips.stream()[Symbol.asyncIterator]().next(),
@@ -329,7 +378,7 @@ test(
   'closing an owned SQLite instance releases its active statement and connection',
   { timeout: 5000 },
   async (t) => {
-    const close = t.mock.method(Database.prototype, 'close');
+    const close = t.mock.method(DatabaseSync.prototype, 'close');
     const gtfs = new Gtfs({
       database: {},
       reporting: { level: 'silent' },

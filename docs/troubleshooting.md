@@ -18,11 +18,6 @@ message alone.
 Follow [getting started](getting-started.md) with one local ZIP and SQLite
 before adding other sources or a server database.
 
-If the process exits with a segmentation fault when SQLite first opens, check
-the Node version used by that process or service and upgrade to a supported
-version above. Older Node 22 releases can crash while loading the native SQLite
-driver; see the [upstream compatibility issue](https://github.com/WiseLibs/better-sqlite3/issues/1514).
-
 ## My configuration is rejected
 
 `GTFS_CONFIG_INVALID` identifies invalid options. Check

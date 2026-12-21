@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 const feedTypes = [
@@ -16,9 +17,9 @@ const feedTypes = [
 ] as const;
 for (const adapter of ['native SQLite', 'Kysely SQLite'] as const) {
   test(`${adapter} persists configured feed types and filters snapshots by feed`, async (t) => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const kysely = new Kysely<GtfsDatabase>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const gtfs = new Gtfs({
       database: {

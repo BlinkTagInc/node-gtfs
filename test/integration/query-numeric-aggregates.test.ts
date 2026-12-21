@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Gtfs } from '../../src/index.ts';
 import {
   integerText,
@@ -9,7 +9,7 @@ import {
 } from '../helpers/advanced-summary-recipes.ts';
 
 test('SQL sums and averages preserve source scope, nulls, numeric values and input stages', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -151,7 +151,7 @@ test('SQL sums and averages preserve source scope, nulls, numeric values and inp
 });
 
 test('SQL sums preserve exact integers and expose backend overflow for explicit conversion policy', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const gtfs = new Gtfs({
     database: { client: database },
     reporting: { level: 'silent' },
@@ -194,7 +194,7 @@ test('SQL sums preserve exact integers and expose backend overflow for explicit 
               )
               .executeTakeFirstOrThrow(),
         }),
-      { code: 'SQLITE_ERROR', message: 'integer overflow' },
+      { code: 'ERR_SQLITE_ERROR', message: 'integer overflow' },
     );
     assert.equal(await gtfs.schedule.shapes.count(), 1102);
     database.exec('UPDATE shapes SET shape_pt_sequence = 9007199254740992');

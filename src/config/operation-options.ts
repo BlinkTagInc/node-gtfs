@@ -261,10 +261,13 @@ export function resolveInstanceExportOptions<DB>(
   );
   const signal = readOperationSignal(options);
   const { reporting, signal: _signal, ...exportOptions } = options;
-  const selected = resolveExportConfig(
-    { ...defaults.export, ...exportOptions },
-    validation,
-  );
+  const selected =
+    Object.keys(exportOptions).length === 0
+      ? defaults.export
+      : resolveExportConfig(
+          { ...defaults.export, ...exportOptions },
+          validation,
+        );
   const sourceId =
     selected.sourceId ?? (sourceIds?.length === 1 ? sourceIds[0] : undefined);
   if (sourceId !== undefined) {

@@ -1,12 +1,14 @@
+import { initializeGtfsConnection } from '../../src/database/connection.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { encodeRealtimeFeed } from '../helpers/realtime-feed.ts';
-import { Kysely, SqliteDialect } from 'kysely';
+import { Kysely } from 'kysely';
 
 import {
   GtfsErrorCode,
@@ -21,10 +23,7 @@ import type {
   GtfsRealtimeFeedConfig,
   GtfsRealtimeRefreshOptions,
 } from '../../src/types/config.ts';
-import {
-  closeSqliteDatabase,
-  openSqliteDatabase,
-} from '../../src/database/sqlite/connection.ts';
+import { openSqliteDatabase } from '../../src/database/sqlite/connection.ts';
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 import type { RealtimeSnapshotApplication } from '../../src/realtime/writer.ts';
 import { createSqliteGtfsRealtimeWriter } from '../../src/database/sqlite/realtime-writer.ts';
@@ -42,7 +41,7 @@ function alertEntity(id: string, stopId: string, text: string) {
 }
 
 function refreshWithTestDelay(
-  database: Database.Database,
+  database: DatabaseSync,
   options: Omit<GtfsRealtimeRefreshOptions, 'database'>,
   delays: number[],
 ) {
@@ -58,8 +57,7 @@ function refreshWithTestDelay(
         return { ...source, realtime: source.realtime };
       }),
     },
-    connection: { sqlite: database },
-    databaseDescription: 'SQLite retry test',
+    connection: initializeGtfsConnection(resolved.database),
     delay: async (milliseconds) => {
       delays.push(milliseconds);
     },
@@ -67,7 +65,7 @@ function refreshWithTestDelay(
 }
 
 function refreshSingleRealtimeFeed(
-  database: Database.Database,
+  database: DatabaseSync,
   feed: GtfsRealtimeFeedConfig,
   reporting?: GtfsReportingConfig,
   delays: number[] = [],
@@ -91,9 +89,9 @@ function refreshSingleRealtimeFeed(
 describe('transactional GTFS-Realtime snapshot application', () => {
   for (const adapter of ['native', 'kysely']) {
     test(`${adapter} rejects retention overflow without replacing existing data or history`, async (t) => {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const kysely = new Kysely({
-        dialect: new SqliteDialect({ database: sqlite }),
+        dialect: createSqliteDialect(sqlite),
       });
       t.after(() => kysely.destroy());
       let payload = encodeRealtimeFeed({
@@ -145,7 +143,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
           .prepare(
             'SELECT retention_expires_at_unix_seconds FROM realtime_snapshots',
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [{ retention_expires_at_unix_seconds: null }],
       );
       assert.deepEqual(
@@ -153,7 +152,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
           .prepare(
             'SELECT expires_at_unix_seconds = created_at_unix_seconds AS expires_immediately FROM alerts',
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [{ expires_immediately: 1 }],
       );
       payload = encodeRealtimeFeed({
@@ -180,7 +180,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   }
 
   test('applies endpoint-local headers, retries, and multiple feed identities', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const calls: Array<{ url: string; authorization?: string }> = [];
     const signals: AbortSignal[] = [];
@@ -277,7 +277,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT realtime_feed_id, feed_type
              FROM realtime_feeds ORDER BY realtime_feed_id`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { realtime_feed_id: 'alerts', feed_type: 'alerts' },
           {
@@ -287,23 +288,27 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         ],
       );
       assert.deepEqual(
-        database
-          .prepare(
-            `SELECT timestamp, typeof(timestamp) AS storage_type
+        {
+          ...database
+            .prepare(
+              `SELECT timestamp, typeof(timestamp) AS storage_type
              FROM vehicle_positions`,
-          )
-          .get(),
+            )
+            .get(),
+        },
         { timestamp: 1_700_000_001, storage_type: 'integer' },
       );
       assert.deepEqual(
-        database
-          .prepare(
-            `SELECT feed_header_unix_seconds,
+        {
+          ...database
+            .prepare(
+              `SELECT feed_header_unix_seconds,
                     typeof(feed_header_unix_seconds) AS storage_type
              FROM realtime_snapshots
              WHERE realtime_feed_id = 'vehiclePositions'`,
-          )
-          .get(),
+            )
+            .get(),
+        },
         { feed_header_unix_seconds: 1, storage_type: 'integer' },
       );
     } finally {
@@ -313,7 +318,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('aborts timed-out requests and retries only through the configured attempt limit', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const signals: AbortSignal[] = [];
     const messages: string[] = [];
@@ -395,7 +400,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
 
     try {
       for (const scenario of scenarios) {
-        const database = new Database(':memory:');
+        const database = new DatabaseSync(':memory:');
         let attempts = 0;
         const messages: string[] = [];
         const delays: number[] = [];
@@ -449,7 +454,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('rejects invalid protobuf without retrying', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     let attempts = 0;
     globalThis.fetch = (async () => {
@@ -481,7 +486,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('redacts URL credentials, sensitive query values, and authorization from diagnostics', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const messages: string[] = [];
     const requestUrl =
@@ -539,7 +544,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('persists alert images, alternative text, and all translations', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const localizedImage = [
       {
@@ -580,14 +585,16 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         type: 'alerts',
         url: 'https://example.test/images.pb',
       });
-      const row = database
-        .prepare(
-          `SELECT image,
+      const row = {
+        ...database
+          .prepare(
+            `SELECT image,
                   image_alternative_text,
                   image_alternative_text_translations
            FROM alerts`,
-        )
-        .get() as {
+          )
+          .get(),
+      } as {
         image: string;
         image_alternative_text: string;
         image_alternative_text_translations: string;
@@ -606,7 +613,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('rejects a declared feed type mismatch before writing a snapshot', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     let payload = encodeRealtimeFeed({
       incrementality: 'FULL_DATASET',
@@ -656,18 +663,22 @@ describe('transactional GTFS-Realtime snapshot application', () => {
       );
       assert.equal(
         database
-          .prepare('SELECT COUNT(*) FROM realtime_snapshots')
-          .pluck()
-          .get(),
+          .prepare('SELECT COUNT(*) AS total FROM realtime_snapshots')
+          .get()?.total,
         1,
       );
       assert.equal(
-        database.prepare('SELECT COUNT(*) FROM realtime_feeds').pluck().get(),
+        database.prepare('SELECT COUNT(*) AS total FROM realtime_feeds').get()
+          ?.total,
         1,
       );
-      assert.deepEqual(database.prepare('SELECT entity_id FROM alerts').all(), [
-        { entity_id: 'retained-alert' },
-      ]);
+      assert.deepEqual(
+        database
+          .prepare('SELECT entity_id FROM alerts')
+          .all()
+          .map((row) => ({ ...row })),
+        [{ entity_id: 'retained-alert' }],
+      );
     } finally {
       globalThis.fetch = originalFetch;
       database.close();
@@ -675,9 +686,9 @@ describe('transactional GTFS-Realtime snapshot application', () => {
   });
 
   test('uses the portable Kysely ingestion path', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const database = new Kysely({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const originalFetch = globalThis.fetch;
     const payload = encodeRealtimeFeed({
@@ -716,7 +727,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT source_id, realtime_feed_id, entity_id, header_text
              FROM alerts`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           {
             source_id: 'portable',
@@ -727,7 +739,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         ],
       );
       assert.equal(
-        sqlite.prepare('SELECT COUNT(*) FROM realtime_snapshots').pluck().get(),
+        sqlite.prepare('SELECT COUNT(*) AS total FROM realtime_snapshots').get()
+          ?.total,
         1,
       );
     } finally {
@@ -783,7 +796,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         reporting: { level: 'silent' },
       });
 
-    let db: Database.Database | undefined;
+    let db: DatabaseSync | undefined;
     try {
       await update('target');
       await update('other');
@@ -795,7 +808,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT source_id, entity_id, header_text
              FROM alerts ORDER BY source_id, entity_id`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { source_id: 'other', entity_id: 'Raw/A', header_text: 'A1' },
           { source_id: 'other', entity_id: 'Raw/B', header_text: 'B1' },
@@ -824,8 +838,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT expires_at_unix_seconds FROM alerts
              WHERE source_id = 'target' AND entity_id = 'Raw/A'`,
           )
-          .pluck()
-          .get(),
+          .get()?.expires_at_unix_seconds,
         fetchedAtUnixSeconds + 60,
       );
       assert.deepEqual(
@@ -858,7 +871,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT entity_id, header_text FROM alerts
              WHERE source_id = 'target' ORDER BY entity_id`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { entity_id: 'Raw/A', header_text: 'A2' },
           { entity_id: 'Raw/B', header_text: 'B1' },
@@ -877,18 +891,17 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT entity_id FROM alerts
              WHERE source_id = 'target' ORDER BY entity_id`,
           )
-          .pluck()
-          .all(),
+          .all()
+          .map((row) => row.entity_id),
         ['Raw/B'],
       );
       assert.equal(
         db
           .prepare(
-            `SELECT COUNT(*) FROM alert_entity_selectors
+            `SELECT COUNT(*) AS total FROM alert_entity_selectors
              WHERE source_id = 'target' AND alert_id = 'Raw/A'`,
           )
-          .pluck()
-          .get(),
+          .get()?.total,
         0,
       );
       assert.deepEqual(
@@ -898,7 +911,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
              WHERE source_id = 'target' AND entity_id = 'Raw/A'
              ORDER BY recorded_at_unix_seconds`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { entity_id: 'Raw/A', is_deleted: 0 },
           { entity_id: 'Raw/A', is_deleted: 0 },
@@ -910,11 +924,10 @@ describe('transactional GTFS-Realtime snapshot application', () => {
       assert.equal(
         db
           .prepare(
-            `SELECT COUNT(*) FROM realtime_snapshots
+            `SELECT COUNT(*) AS total FROM realtime_snapshots
              WHERE source_id = 'target'`,
           )
-          .pluck()
-          .get(),
+          .get()?.total,
         3,
       );
 
@@ -930,7 +943,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT source_id, entity_id FROM alerts
              ORDER BY source_id, entity_id`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { source_id: 'other', entity_id: 'Raw/A' },
           { source_id: 'other', entity_id: 'Raw/B' },
@@ -940,11 +954,10 @@ describe('transactional GTFS-Realtime snapshot application', () => {
       assert.equal(
         db
           .prepare(
-            `SELECT COUNT(*) FROM realtime_snapshots
+            `SELECT COUNT(*) AS total FROM realtime_snapshots
              WHERE source_id = 'target'`,
           )
-          .pluck()
-          .get(),
+          .get()?.total,
         4,
       );
 
@@ -976,8 +989,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT feed_type FROM realtime_feeds
              WHERE source_id = 'mixed' AND realtime_feed_id = 'alerts'`,
           )
-          .pluck()
-          .get(),
+          .get()?.feed_type,
         'mixed',
       );
 
@@ -1023,7 +1035,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT entity_id, shape_id, encoded_polyline FROM realtime_shapes
              WHERE source_id = 'modern'`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           {
             entity_id: 'dynamic-shape',
@@ -1038,7 +1051,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT entity_id, stop_id, stop_name, wheelchair_boarding
              FROM realtime_stops WHERE source_id = 'modern'`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           {
             entity_id: 'dynamic-stop',
@@ -1055,8 +1069,7 @@ describe('transactional GTFS-Realtime snapshot application', () => {
               `SELECT service_dates FROM trip_modifications
                WHERE source_id = 'modern'`,
             )
-            .pluck()
-            .get() as string,
+            .get()?.service_dates as string,
         ),
         ['20260828'],
       );
@@ -1066,7 +1079,8 @@ describe('transactional GTFS-Realtime snapshot application', () => {
             `SELECT entity_id, entity_type FROM realtime_feed_entities
              WHERE source_id = 'modern' ORDER BY entity_ordinal`,
           )
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [
           { entity_id: 'dynamic-shape', entity_type: 'shape' },
           { entity_id: 'dynamic-stop', entity_type: 'stop' },
@@ -1094,34 +1108,32 @@ describe('transactional GTFS-Realtime snapshot application', () => {
       assert.equal(
         db
           .prepare(
-            `SELECT COUNT(*) FROM realtime_snapshots
+            `SELECT COUNT(*) AS total FROM realtime_snapshots
              WHERE source_id = 'unsupported'`,
           )
-          .pluck()
-          .get(),
+          .get()?.total,
         1,
       );
       assert.equal(
         db
           .prepare(
-            `SELECT COUNT(*) FROM alerts
+            `SELECT COUNT(*) AS total FROM alerts
              WHERE source_id = 'unsupported'`,
           )
-          .pluck()
-          .get(),
+          .get()?.total,
         0,
       );
     } finally {
       globalThis.fetch = originalFetch;
-      if (db?.open) {
-        closeSqliteDatabase(db);
+      if (db?.isOpen) {
+        db.close();
       }
       await rm(directory, { recursive: true, force: true });
     }
   });
 
   test('rolls history, full-feed clearing, and current writes back together', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       createSqliteGtfsTables({
         database: db,
@@ -1194,18 +1206,24 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         1,
       );
       assert.deepEqual(
-        db.prepare('SELECT snapshot_id FROM realtime_snapshots').pluck().all(),
+        db
+          .prepare('SELECT snapshot_id FROM realtime_snapshots')
+          .all()
+          .map((row) => row.snapshot_id),
         ['first'],
       );
       assert.deepEqual(
         db
           .prepare('SELECT entity_id FROM realtime_feed_entities')
-          .pluck()
-          .all(),
+          .all()
+          .map((row) => row.entity_id),
         ['kept'],
       );
       assert.deepEqual(
-        db.prepare('SELECT entity_id FROM alerts').pluck().all(),
+        db
+          .prepare('SELECT entity_id FROM alerts')
+          .all()
+          .map((row) => row.entity_id),
         ['kept'],
       );
 
@@ -1218,7 +1236,10 @@ describe('transactional GTFS-Realtime snapshot application', () => {
         },
       );
       assert.deepEqual(
-        db.prepare('SELECT entity_id FROM alerts').pluck().all(),
+        db
+          .prepare('SELECT entity_id FROM alerts')
+          .all()
+          .map((row) => row.entity_id),
         ['kept'],
       );
     } finally {

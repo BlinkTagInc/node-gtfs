@@ -23,10 +23,8 @@ import {
   type GtfsRealtimeCleanupOptions,
 } from 'gtfs/kysely';
 import {
-  closeSqliteDatabase,
   createSqliteGtfsIndexes,
   createSqliteGtfsTables,
-  deleteSqliteDatabase,
   inspectSqliteGtfsSchema,
   openSqliteDatabase,
   type GtfsSchemaInspection,
@@ -57,7 +55,6 @@ const tableResult = createKyselyGtfsTables(schemaOptions);
 const indexResult = createKyselyGtfsIndexes(schemaOptions);
 const inspectionResult = inspectKyselyGtfsSchema({
   database,
-  dialect: 'sqlite',
 });
 const sqliteResult = openSqliteDatabase({ path: ':memory:' });
 const sqliteTableResult = createSqliteGtfsTables(sqliteSchemaOptions);
@@ -80,20 +77,23 @@ void cleanupGtfsRealtime(customCleanupOptions);
 // @ts-expect-error Low-level inspectors require one named options object.
 inspectSqliteGtfsSchema(sqliteResult, {});
 // @ts-expect-error Low-level inspectors require one named options object.
-inspectKyselyGtfsSchema(database, { dialect: 'sqlite' });
+inspectKyselyGtfsSchema(database, {});
 // @ts-expect-error Low-level cleanup requires one named options object.
 cleanupGtfsRealtime(database, { extensions: ['gtfs-realtime'] });
 // @ts-expect-error A caller-owned database is required for inspection.
 inspectSqliteGtfsSchema({});
 // @ts-expect-error A caller-owned database is required for inspection.
-inspectKyselyGtfsSchema({ dialect: 'sqlite' });
+inspectKyselyGtfsSchema({});
+// @ts-expect-error The adapter determines the dialect.
+createKyselyGtfsTables({ database, dialect: 'sqlite' });
+// @ts-expect-error The factory only opens new databases.
+openSqliteDatabase({ client: sqliteResult });
 // @ts-expect-error A caller-owned database is required for cleanup.
 cleanupGtfsRealtime({ extensions: ['gtfs-realtime'] });
 // @ts-expect-error Public inspection does not accept a manifest table subset.
 inspectSqliteGtfsSchema({ database: sqliteResult, tables: [] });
 inspectKyselyGtfsSchema({
   database,
-  dialect: 'sqlite',
   // @ts-expect-error Public inspection does not accept a manifest table subset.
   tables: [],
 });
@@ -163,7 +163,7 @@ type _SqliteInspectorOptionKeys = Assert<
 type _KyselyInspectorOptionKeys = Assert<
   Equal<
     keyof Parameters<typeof inspectKyselyGtfsSchema>[0],
-    PublicInspectionOptionKey | 'dialect'
+    PublicInspectionOptionKey
   >
 >;
 type _SqliteTablesReturnInspection = Assert<
@@ -177,10 +177,8 @@ type _SqliteLifecycleTypeIsPublic = Assert<
 >;
 
 void [
-  closeSqliteDatabase,
   createSqliteGtfsIndexes,
   createSqliteGtfsTables,
-  deleteSqliteDatabase,
   inspectSqliteGtfsSchema,
   openSqliteDatabase,
   sqliteResult,

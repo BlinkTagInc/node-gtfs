@@ -9,7 +9,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import {
@@ -65,7 +65,7 @@ export async function writeExtensionFeed(
   }
 }
 export function assertCreatedTables(
-  database: Database.Database,
+  database: DatabaseSync,
   enabledExtensions: readonly GtfsExtension[],
 ): void {
   const expected = Object.entries(gtfsManifest)
@@ -81,8 +81,8 @@ export function assertCreatedTables(
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_node_gtfs_*' ORDER BY name",
       )
-      .pluck()
-      .all(),
+      .all()
+      .map((row) => row.name),
     expected,
   );
 }
@@ -92,7 +92,7 @@ export async function assertPublicRows({
   sourceId,
   enabledExtensions,
 }: {
-  database: Database.Database;
+  database: DatabaseSync;
   extension: ScheduleExtension;
   sourceId: string;
   enabledExtensions: readonly GtfsExtension[];
@@ -253,7 +253,7 @@ export async function assertExportedFiles(
   }
 }
 export async function importFeeds(
-  database: Database.Database,
+  database: DatabaseSync,
   sources: readonly {
     sourceId: string;
     schedule: {

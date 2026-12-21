@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,9 +26,11 @@ import {
 /** Disposable, source-local working storage; never part of the destination database. */
 export async function createGtfsWorkingStore() {
   const directory = await mkdtemp(path.join(tmpdir(), 'node-gtfs-validation-'));
-  let database: Database.Database;
+  let database: DatabaseSync;
   try {
-    database = new Database(path.join(directory, 'records.sqlite'));
+    database = new DatabaseSync(path.join(directory, 'records.sqlite'), {
+      defensive: false,
+    });
   } catch (error) {
     await rm(directory, { recursive: true, force: true });
     throw error;
@@ -66,9 +68,9 @@ export async function createGtfsWorkingStore() {
     const insertNotice = database.prepare(
       'INSERT INTO notices (phase, payload) VALUES (?, ?)',
     );
-    const readNotices = database
-      .prepare('SELECT payload FROM notices ORDER BY phase, sequence')
-      .pluck();
+    const readNotices = database.prepare(
+      'SELECT payload FROM notices ORDER BY phase, sequence',
+    );
     const validation = createValidationSummary();
     let noticesConsumed = false;
     function* consumeNoticeBatches(
@@ -79,8 +81,10 @@ export async function createGtfsWorkingStore() {
       }
       noticesConsumed = true;
       let count = 0;
-      for (const payload of readNotices.iterate()) {
-        const notice = deserialize(payload as Buffer) as GtfsValidationNotice;
+      for (const { payload } of readNotices.iterate()) {
+        const notice = deserialize(
+          payload as Uint8Array,
+        ) as GtfsValidationNotice;
         collectValidationNotice(validation, notice);
         onNotice?.(notice);
         if (++count % 512 === 0) {

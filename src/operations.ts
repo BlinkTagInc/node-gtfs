@@ -19,70 +19,68 @@ import {
 import type { GtfsImportResult } from './schedule/import/result.ts';
 import type { GtfsExportResult } from './types/export.ts';
 import { expandHomeDirectory } from './io/paths.ts';
-import { Gtfs } from './instance.ts';
+import { exportGtfsOnConnection } from './schedule/export/export.ts';
+import { refreshGtfsRealtimeOnConnection } from './realtime/refresh.ts';
+import {
+  resolveInstanceExportOptions,
+  resolveInstanceRefreshOptions,
+} from './config/operation-options.ts';
 import { importGtfsOnConnection } from './schedule/import/import.ts';
 import {
   initializeGtfsConnection,
+  type InitializedGtfsConnection,
   closeOwnedGtfsConnection,
 } from './database/connection.ts';
 import { withDatabaseCleanup } from './database/cleanup.ts';
 import {
   resolveGtfsImportConfig,
   resolveGtfsExportConfig,
-  type ResolvedGtfsImportConfig,
+  resolveGtfsInstanceConfig,
+  type ResolvedGtfsConfig,
 } from './config/resolver.ts';
 
-async function importWithAutoDetectedExtensions<DB>(
-  resolved: ResolvedGtfsImportConfig<DB>,
-): Promise<GtfsImportResult> {
-  const connection = initializeGtfsConnection(resolved.database);
-  return withDatabaseCleanup(
-    () =>
-      importGtfsOnConnection(
-        resolved,
-        connection.sqlite === null
-          ? { database: connection.database }
-          : { sqlite: connection.sqlite },
-      ),
-    () => closeOwnedGtfsConnection(connection),
-  );
+function standaloneOptions<T extends { readonly signal?: AbortSignal }>(
+  options: T,
+) {
+  const signal = readOperationSignal(options);
+  if (signal !== undefined) {
+    throwIfOperationAborted(signal);
+  }
+  const { signal: _signal, ...config } = options;
+  return { signal, config };
+}
+
+function withStandaloneConnection<DB, Result>(
+  resolved: ResolvedGtfsConfig<DB>,
+  signal: AbortSignal | undefined,
+  operation: (connection: InitializedGtfsConnection<DB>) => Promise<Result>,
+): Promise<Result> {
+  return withOperationCancellation(signal, resolved.reporting, () => {
+    const connection = initializeGtfsConnection(resolved.database);
+    return withDatabaseCleanup(
+      () => operation(connection),
+      () => closeOwnedGtfsConnection(connection),
+    );
+  });
 }
 
 /** Requires an explicit SQLite path or caller-owned client, which is left open. */
 export async function importGtfs<DB = GtfsDatabase>(
   options: GtfsImportOptions<DB>,
 ): Promise<GtfsImportResult> {
-  const signal = readOperationSignal(options);
-  if (signal !== undefined) {
-    throwIfOperationAborted(signal);
-  }
-  const { signal: _signal, ...config } = options;
+  const { signal, config } = standaloneOptions(options);
   const resolved = resolveGtfsImportConfig<DB>(config);
-  // Auto-detection must inspect every source before an immutable instance
-  // extension set can exist, so it runs directly on an owned or borrowed connection.
-  if (resolved.extensions === 'auto') {
-    return withOperationCancellation(signal, resolved.reporting, () =>
-      importWithAutoDetectedExtensions(resolved),
-    );
-  }
-
-  const gtfs = new Gtfs({ ...config, extensions: resolved.extensions });
-  return withDatabaseCleanup(
-    () => gtfs.import(signal === undefined ? {} : { signal }),
-    () => gtfs.close(),
+  return withStandaloneConnection(resolved, signal, (connection) =>
+    importGtfsOnConnection(resolved, connection),
   );
 }
 
-/** Exports Schedule data through one operation-owned GTFS instance. */
 export async function exportGtfs<DB = GtfsDatabase>(
   options: GtfsExportOptions<DB>,
 ): Promise<GtfsExportResult> {
-  const signal = readOperationSignal(options);
-  if (signal !== undefined) {
-    throwIfOperationAborted(signal);
-  }
-  const { signal: _signal, ...config } = options;
-  const { database } = resolveGtfsExportConfig(config);
+  const { signal, config } = standaloneOptions(options);
+  const defaults = resolveGtfsExportConfig<DB>(config);
+  const { database, sources } = defaults;
   if (
     database.dialect === 'sqlite' &&
     'path' in database &&
@@ -102,25 +100,23 @@ export async function exportGtfs<DB = GtfsDatabase>(
       },
     );
   }
-  const gtfs = new Gtfs(config);
-  return withDatabaseCleanup(
-    () => gtfs.export(signal === undefined ? {} : { signal }),
-    () => gtfs.close(),
+  const resolved = resolveInstanceExportOptions(
+    defaults,
+    sources.length ? sources.map((source) => source.sourceId) : null,
+    [],
+  );
+  return withStandaloneConnection(resolved, signal, (connection) =>
+    exportGtfsOnConnection(resolved, connection),
   );
 }
 
-/** Refreshes Realtime feeds through one operation-owned GTFS instance. */
 export async function refreshGtfsRealtime<DB = GtfsDatabase>(
   options: GtfsRealtimeRefreshOptions<DB>,
 ): Promise<GtfsImportResult> {
-  const signal = readOperationSignal(options);
-  if (signal !== undefined) {
-    throwIfOperationAborted(signal);
-  }
-  const { signal: _signal, ...config } = options;
-  const gtfs = new Gtfs(config);
-  return withDatabaseCleanup(
-    () => gtfs.realtime.refresh(signal === undefined ? {} : { signal }),
-    () => gtfs.close(),
+  const { signal, config } = standaloneOptions(options);
+  const defaults = resolveGtfsInstanceConfig<DB>(config);
+  const resolved = resolveInstanceRefreshOptions(defaults, null, []);
+  return withStandaloneConnection(resolved, signal, (connection) =>
+    refreshGtfsRealtimeOnConnection({ resolved, connection }),
   );
 }

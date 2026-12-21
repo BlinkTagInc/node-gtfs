@@ -12,11 +12,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, PostgresDialect, MysqlDialect } from 'kysely';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { Kysely, PostgresDialect, MysqlDialect } from 'kysely';
 import pg from 'pg';
 import mysql from 'mysql2';
 import Cursor from 'pg-cursor';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { GtfsDatabase } from '../../src/schema/database.ts';
 import {
   Gtfs,
@@ -347,14 +348,14 @@ for (const adapter of ['native', 'kysely'] as const) {
           return true;
         },
       );
-      assert.equal(sqlite.inTransaction, true);
+      assert.equal(sqlite.isTransaction, true);
     } finally {
       t.mock.restoreAll();
-      if (sqlite.inTransaction) {
+      if (sqlite.isTransaction) {
         sqlite.exec('ROLLBACK');
       }
     }
-    assert.equal(sqlite.open, true);
+    assert.equal(sqlite.isOpen, true);
   });
 }
 
@@ -365,9 +366,9 @@ async function fixture(
   const directory = await mkdtemp(path.join(tmpdir(), 'cancellation-test-'));
   const previousTemp = process.env.TMPDIR;
   process.env.TMPDIR = directory;
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const client = new Kysely<GtfsDatabase>({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   const gtfs = new Gtfs({
     database: { client: adapter === 'native' ? sqlite : client },
@@ -438,7 +439,13 @@ test('pre-aborted and invalid signals reject before database or output work', as
       code: GtfsErrorCode.CONFIG_INVALID,
     });
   }
-  assert.deepEqual(sqlite.prepare('SELECT name FROM sqlite_master').all(), []);
+  assert.deepEqual(
+    sqlite
+      .prepare('SELECT name FROM sqlite_master')
+      .all()
+      .map((row) => ({ ...row })),
+    [],
+  );
   assert.deepEqual(await readdir(directory), []);
 });
 
@@ -527,7 +534,7 @@ for (const adapter of ['native', 'kysely'] as const) {
         sqlite.prepare('SELECT * FROM routes ORDER BY route_id').all(),
         before,
       );
-      assert.equal(sqlite.inTransaction, false);
+      assert.equal(sqlite.isTransaction, false);
       assert.deepEqual(await readdir(directory), []);
       assert.equal(
         events.filter((event) => event.type === 'operation:complete').length,
@@ -561,7 +568,7 @@ for (const adapter of ['native', 'kysely'] as const) {
         t.mock.method(
           statement,
           'iterate',
-          function* (...parameters: unknown[]) {
+          function* (...parameters: SQLInputValue[]) {
             try {
               for (const row of iterate(...parameters)) {
                 controller.abort(reason);
@@ -642,7 +649,7 @@ for (const adapter of ['native', 'kysely'] as const) {
       const statement = original(query);
       if (/insert into ["`]?realtime_snapshots/iu.test(query)) {
         const run = statement.run.bind(statement);
-        t.mock.method(statement, 'run', (...parameters: unknown[]) => {
+        t.mock.method(statement, 'run', (...parameters: SQLInputValue[]) => {
           const result = run(...parameters);
           writing = true;
           controller.abort(reason);
@@ -660,7 +667,7 @@ for (const adapter of ['native', 'kysely'] as const) {
       sqlite.prepare('SELECT * FROM realtime_snapshots').all(),
       before,
     );
-    assert.equal(sqlite.inTransaction, false);
+    assert.equal(sqlite.isTransaction, false);
     assert.equal(await gtfs.realtime.alerts.count(), 1);
   });
 }
@@ -744,7 +751,7 @@ test('standalone auto-detection propagates cancellation and cleans up', async (t
     cancelled,
   );
   assert.deepEqual(await readdir(directory), []);
-  assert.equal(sqlite.open, true);
+  assert.equal(sqlite.isOpen, true);
 });
 
 test('a non-aborted signal preserves validation counts and notice order across batch boundaries', async (t) => {
@@ -836,7 +843,8 @@ test('cancelling a later source retains earlier commits and ignores onSourceErro
       .prepare(
         'SELECT source_id, count(*) AS count FROM routes GROUP BY source_id',
       )
-      .all(),
+      .all()
+      .map((row) => ({ ...row })),
     [{ source_id: 'first', count: 2 }],
   );
   assert.deepEqual(await readdir(directory), []);

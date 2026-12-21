@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { importGtfs } from '../../src/index.ts';
-import { closeSqliteDatabase, openSqliteDatabase } from '../../src/sqlite.ts';
+import { openSqliteDatabase } from '../../src/sqlite.ts';
 import { normalizeGtfsRecord } from '../../src/values/normalize-row.ts';
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { translations } from '../../src/schema/managed-tables.ts';
@@ -132,7 +132,8 @@ describe('polymorphic translation normalization', () => {
            FROM translations
            ORDER BY table_name`,
         )
-        .all() as Array<{
+        .all()
+        .map((row) => ({ ...row })) as Array<{
         table_name: string;
         record_id: string | null;
         record_sub_id: string | null;
@@ -172,7 +173,7 @@ describe('polymorphic translation normalization', () => {
         },
       );
     } finally {
-      closeSqliteDatabase(db);
+      db.close();
     }
   });
 });

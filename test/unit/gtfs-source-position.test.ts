@@ -1,10 +1,11 @@
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { createSourceFixtureFile } from '../helpers/source-fixture.ts';
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
 import { isGtfsError } from '../../src/diagnostics/errors.ts';
 import { readGtfsCsvRecordBatches } from '../../src/schedule/import/csv.ts';
@@ -40,7 +41,7 @@ function createWriter(
   adapter: 'native' | 'kysely',
   table: FileBackedCompiledGtfsTable = agency,
 ) {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const plan = createGtfsStoragePlan({ dialect: 'sqlite', tables: [table] });
   applySqliteGtfsTablePlan(database, plan);
   const options = {
@@ -63,7 +64,7 @@ function createWriter(
       }),
     };
   }
-  const kysely = new Kysely({ dialect: new SqliteDialect({ database }) });
+  const kysely = new Kysely({ dialect: createSqliteDialect(database) });
   t.after(() => kysely.destroy());
   return {
     database,
@@ -274,7 +275,8 @@ describe('GTFS source positions', () => {
       assert.deepEqual(
         database
           .prepare('SELECT agency_id FROM agency ORDER BY agency_id')
-          .all(),
+          .all()
+          .map((row) => ({ ...row })),
         [{ agency_id: 'one' }, { agency_id: 'two' }],
       );
     });

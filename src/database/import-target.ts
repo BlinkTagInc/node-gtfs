@@ -15,7 +15,6 @@ import type { GtfsStoragePlan } from './storage/plan.ts';
  * Targets neither read feeds nor choose when a source replacement commits.
  */
 export interface ScheduleImportTarget {
-  readonly databaseDescription: string;
   readonly schemaDatabase: GtfsSchemaDatabaseContext;
   readonly errorDetails: Readonly<Record<string, unknown>>;
   readonly storagePlan: GtfsStoragePlan;

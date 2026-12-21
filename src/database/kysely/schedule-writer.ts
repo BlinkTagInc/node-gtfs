@@ -7,7 +7,10 @@ import {
   type GtfsScheduleWriterOptions,
 } from '../../schedule/import/writer.ts';
 import { getGtfsDialectCapabilities } from '../dialects.ts';
-import { getGtfsTableStoragePlan } from '../storage/plan.ts';
+import {
+  getGtfsTableStoragePlan,
+  getWritableColumns,
+} from '../storage/plan.ts';
 import { createGtfsStorageRowProjector } from '../storage/row-projection.ts';
 import { asDynamicKysely } from '../clients.ts';
 import { insertMysqlRowsKeepingFirst } from './insert-keeping-first.ts';
@@ -22,14 +25,13 @@ export function createKyselyGtfsWriter<DB>(
     storagePlan,
     options.table.tableName,
   );
-  const projectRow = createGtfsStorageRowProjector(tablePlan);
+  const columns = getWritableColumns(storagePlan, tablePlan);
+  const projectRow = createGtfsStorageRowProjector(tablePlan, columns);
   const chunkSize = Math.max(
     1,
     Math.min(
       capabilities.maximumRowsPerInsert,
-      Math.floor(
-        capabilities.maximumParametersPerInsert / tablePlan.columns.length,
-      ),
+      Math.floor(capabilities.maximumParametersPerInsert / columns.length),
     ),
   );
 

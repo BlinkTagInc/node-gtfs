@@ -1,11 +1,9 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 
 const MAX_CACHE_ENTRIES = 32_768;
 const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 
-export function createGtfsValidationReferenceStore(
-  database: Database.Database,
-) {
+export function createGtfsValidationReferenceStore(database: DatabaseSync) {
   database.exec(`CREATE TABLE reference_values (filename TEXT, field TEXT, value TEXT,
     PRIMARY KEY (filename, field, value)) WITHOUT ROWID`);
   const insert = database.prepare(

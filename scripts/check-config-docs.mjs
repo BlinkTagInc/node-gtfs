@@ -70,6 +70,8 @@ try {
     path.join(root, 'node_modules/.bin/tsc'),
     [
       '--ignoreConfig',
+      '--types',
+      'node',
       '--noEmit',
       '--strict',
       '--skipLibCheck',

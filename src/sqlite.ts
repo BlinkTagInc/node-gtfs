@@ -1,8 +1,4 @@
-export {
-  closeSqliteDatabase,
-  deleteSqliteDatabase,
-  openSqliteDatabase,
-} from './database/sqlite/connection.ts';
+export { openSqliteDatabase } from './database/sqlite/connection.ts';
 export {
   createSqliteGtfsIndexes,
   createSqliteGtfsTables,

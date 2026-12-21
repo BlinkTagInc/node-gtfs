@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import type { Kysely } from 'kysely';
 import * as fc from 'fast-check';
 import { Gtfs } from '../../../src/index.ts';
@@ -25,7 +25,7 @@ const row = fc.record({
 
 export async function verifyNullableProperties(
   db: Kysely<GtfsDatabase>,
-  native?: Database.Database,
+  native?: DatabaseSync,
 ) {
   const gtfs = new Gtfs({
     database: { client: native ?? db },

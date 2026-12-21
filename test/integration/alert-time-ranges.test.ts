@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { encodeRealtimeFeed } from '../helpers/realtime-feed.ts';
 import { Gtfs, GtfsValidationNoticeCode } from '../../src/index.ts';
 
@@ -15,7 +15,7 @@ function alert(id: string, periods: Record<string, unknown>) {
   };
 }
 describe('queryable GTFS Realtime alert time ranges', () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const originalFetch = globalThis.fetch;
   let payload = encodeRealtimeFeed({
     incrementality: 'FULL_DATASET',

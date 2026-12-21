@@ -7,7 +7,7 @@ import { Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { describe, it } from 'node:test';
 import { parse, Parser } from 'csv-parse';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import {
   createGtfsCsvParser,
@@ -303,7 +303,7 @@ describe('GTFS CSV reading', { timeout: 5_000 }, () => {
   it('resolves the agency fallback and imports from the same single CSV read', async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-csv-reader-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     await writeFile(
       path.join(directory, 'agency.txt'),
@@ -362,9 +362,13 @@ describe('GTFS CSV reading', { timeout: 5_000 }, () => {
     assert.deepEqual(warnings, [
       '`sources[].schedule.defaultAgencyId` differs from agency.txt; using agency_id "actual"',
     ]);
-    assert.deepEqual(database.prepare('SELECT agency_id FROM routes').all(), [
-      { agency_id: 'actual' },
-    ]);
+    assert.deepEqual(
+      database
+        .prepare('SELECT agency_id FROM routes')
+        .all()
+        .map((row) => ({ ...row })),
+      [{ agency_id: 'actual' }],
+    );
   });
 
   it('retains headers, BOM handling, custom options, and multiline records', async (t) => {

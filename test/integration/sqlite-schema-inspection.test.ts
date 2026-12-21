@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 import {
@@ -13,6 +13,7 @@ import {
   normalizeSqlExpression,
   sqliteServiceTimeExpression,
   readSqliteGeneratedExpression,
+  readSqliteChecks,
 } from '../../src/database/sqlite/expressions.ts';
 
 for (const { predicate, compatible } of [
@@ -21,7 +22,7 @@ for (const { predicate, compatible } of [
   { predicate: '"to_stop_id" = \'only-this-stop\'', compatible: false },
 ]) {
   test(`SQLite index inspection checks the predicate: ${predicate}`, () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const plan = createGtfsStoragePlan({
       dialect: 'sqlite',
       tables: [compiledTableRegistry.transfers],
@@ -53,7 +54,7 @@ for (const { predicate, compatible } of [
 }
 
 test('SQLite inspection checks canonical storage keys even when ordinary indexes are excluded', () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const plan = createGtfsStoragePlan({
     dialect: 'sqlite',
     tables: [compiledTableRegistry.transfers],
@@ -87,7 +88,7 @@ test('SQLite inspection checks canonical storage keys even when ordinary indexes
 });
 
 test('SQLite inspection rejects reordered columns in a named composite index', () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const tables = [compiledTableRegistry.stops];
   try {
     const plan = createGtfsStoragePlan({ dialect: 'sqlite', tables });
@@ -110,6 +111,17 @@ test('SQLite inspection rejects reordered columns in a named composite index', (
   } finally {
     database.close();
   }
+});
+
+test('SQLite check parsing ignores quoted text and comments and preserves nested expressions', () => {
+  const check = `length("id") = 64 AND "name" IN ('a)', 'It''s (OK)')`;
+  assert.deepEqual(
+    readSqliteChecks(`CREATE TABLE example (
+    "id" TEXT DEFAULT 'CHECK(fake)', "name" TEXT, /* CHECK(fake) */
+    "CHECK(fake)" TEXT, -- CHECK(fake)
+    CHECK (${check}), CHECK("id" IS NOT NULL))`),
+    [check, '"id" IS NOT NULL'],
+  );
 });
 
 test('generated-expression parsing preserves nested parentheses and escaped string literals', () => {
@@ -161,7 +173,7 @@ for (const { kind, expression, compatible } of [
   { kind: 'ordinary', expression: '', compatible: false },
 ]) {
   test(`SQLite inspection checks ${kind} service-time columns without modifying schema`, () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       const plan = createGtfsStoragePlan({
         dialect: 'sqlite',
@@ -170,8 +182,7 @@ for (const { kind, expression, compatible } of [
       applySqliteGtfsTablePlan(database, plan);
       const original = database
         .prepare("SELECT sql FROM sqlite_master WHERE name = 'stop_times'")
-        .pluck()
-        .get() as string;
+        .get()?.sql as string;
       const definition = `"arrival_service_day_seconds" INTEGER GENERATED ALWAYS AS (${sqliteServiceTimeExpression('arrival_time')}) STORED`;
       assert.ok(original.includes(definition));
       const replacement =
@@ -183,7 +194,7 @@ for (const { kind, expression, compatible } of [
       const before = database
         .prepare('SELECT * FROM sqlite_master ORDER BY name')
         .all();
-      database.pragma('query_only = ON');
+      database.exec('PRAGMA query_only = ON');
       const inspection = inspectSqliteGtfsStoragePlan(database, plan, {
         includeIndexes: false,
       });
@@ -205,7 +216,7 @@ for (const { kind, expression, compatible } of [
 }
 
 test('compatible table ensure avoids writes while index ensure still repairs missing indexes', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const plan = createGtfsStoragePlan({
     dialect: 'sqlite',
@@ -216,19 +227,19 @@ test('compatible table ensure avoids writes while index ensure still repairs mis
   const before = database
     .prepare('SELECT * FROM sqlite_master ORDER BY name')
     .all();
-  const transaction = t.mock.method(database, 'transaction', () => {
+  database.exec('PRAGMA query_only = ON');
+  const transaction = t.mock.method(database, 'exec', () => {
     throw new Error(
       'Compatible table ensure must not start a write transaction',
     );
   });
-  database.pragma('query_only = ON');
   assert.equal(applySqliteGtfsTablePlan(database, plan).compatible, true);
   assert.deepEqual(
     database.prepare('SELECT * FROM sqlite_master ORDER BY name').all(),
     before,
   );
   transaction.mock.restore();
-  database.pragma('query_only = OFF');
+  database.exec('PRAGMA query_only = OFF');
   assert.equal(
     inspectSqliteGtfsStoragePlan(database, plan, { includeIndexes: true })
       .compatible,
@@ -243,7 +254,7 @@ test('compatible table ensure avoids writes while index ensure still repairs mis
 });
 
 test('table ensure still creates missing tables alongside compatible existing tables', (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const plan = createGtfsStoragePlan({
     dialect: 'sqlite',

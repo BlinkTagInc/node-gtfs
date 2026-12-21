@@ -2,14 +2,14 @@ import { sql } from 'kysely';
 import { asDynamicKysely } from '../../clients.ts';
 import { createGtfsQueryError } from '../../../diagnostics/errors.ts';
 import { createPortableReadQuery } from './execute.ts';
-import type { PortableFindManyOptions, PortableReadContext } from './types.ts';
+import type { PortableQueryPlan, PortableReadContext } from './types.ts';
 
 /** Count the paginated input, independent of the public projection. */
 export async function executePortableCount<DB>(
   context: PortableReadContext<DB>,
-  options: PortableFindManyOptions,
+  plan: PortableQueryPlan,
 ): Promise<number> {
-  const input = createPortableReadQuery(context, options)
+  const input = createPortableReadQuery(context, plan)
     .select(sql<number>`1`.as('_row'))
     .as('_count_input');
   const row = await asDynamicKysely(context.database)

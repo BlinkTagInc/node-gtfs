@@ -1,18 +1,20 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
+import { prepareSqliteRead } from './statement.ts';
 import { withSyncDatabaseCleanup } from '../cleanup.ts';
 
 /** Refresh only trips: approximate source cardinality can favor a full-source scan. */
-export function refreshSqliteTripStatistics(database: Database.Database): void {
-  const analysisLimit = database.pragma('analysis_limit', {
-    simple: true,
-  }) as number;
+export function refreshSqliteTripStatistics(database: DatabaseSync): void {
+  const analysisLimit = prepareSqliteRead(
+    database,
+    'PRAGMA analysis_limit',
+  ).get()?.analysis_limit as number;
   withSyncDatabaseCleanup(
     () => {
-      database.pragma('analysis_limit = 0');
+      database.exec('PRAGMA analysis_limit = 0');
       database.exec('ANALYZE "trips"');
     },
     () => {
-      database.pragma(`analysis_limit = ${analysisLimit}`);
+      database.exec(`PRAGMA analysis_limit = ${analysisLimit}`);
     },
   );
 }

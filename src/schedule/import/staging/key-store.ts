@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import type { GtfsSourcePosition } from '../../../diagnostics/position.ts';
 
 type KeyScope = 'primary' | 'storage';
@@ -12,7 +12,7 @@ export interface GtfsValidationKeyTracker {
   ): GtfsSourcePosition | undefined;
 }
 
-export function createGtfsValidationKeyStore(database: Database.Database) {
+export function createGtfsValidationKeyStore(database: DatabaseSync) {
   database.exec(`CREATE TABLE record_keys (
     scope_id INTEGER, key TEXT, kind INTEGER, record_number INTEGER, csv_line INTEGER,
     PRIMARY KEY (scope_id, key)) WITHOUT ROWID`);

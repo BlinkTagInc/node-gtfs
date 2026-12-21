@@ -1,8 +1,9 @@
 // Runs in a heap-limited subprocess from schedule-writer-memory.test.ts.
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 import { createGtfsStoragePlan } from '../../src/database/storage/plan.ts';
 import { applySqliteGtfsTablePlan } from '../../src/database/sqlite/schema-writer.ts';
@@ -15,9 +16,9 @@ const [directory, adapter] = process.argv.slice(2);
 assert.ok(directory);
 assert.ok(adapter === 'native' || adapter === 'kysely');
 const databasePath = path.join(directory, 'duplicates.sqlite');
-const native = new Database(databasePath);
+const native = new DatabaseSync(databasePath);
 const database = new Kysely({
-  dialect: new SqliteDialect({ database: native }),
+  dialect: createSqliteDialect(native),
 });
 try {
   native.exec(
@@ -91,14 +92,13 @@ try {
     ],
   });
   assert.equal(
-    native.prepare('SELECT count(*) FROM stop_times').pluck().get(),
+    native.prepare('SELECT count(*) AS total FROM stop_times').get()?.total,
     200_000,
   );
   assert.equal(
     native
       .prepare('SELECT stop_id FROM stop_times WHERE stop_sequence = 0')
-      .pluck()
-      .get(),
+      .get()?.stop_id,
     'first',
   );
   assert.deepEqual(

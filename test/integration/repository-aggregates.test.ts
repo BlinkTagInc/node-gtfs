@@ -1,18 +1,15 @@
 import { sql } from 'kysely';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { Gtfs, isGtfsError } from '../../src/index.ts';
 import {
   integerText,
   safeInteger,
 } from '../helpers/advanced-summary-recipes.ts';
-let statements = 0;
-const sqlite = new Database(':memory:', {
-  verbose() {
-    statements += 1;
-  },
-});
+let statements: string[];
+const sqlite = new DatabaseSync(':memory:');
 const database = { client: sqlite } as const;
 const gtfs = new Gtfs({
   database,
@@ -20,6 +17,7 @@ const gtfs = new Gtfs({
   reporting: { level: 'silent' },
 });
 before(async () => {
+  statements = recordSqliteStatements(sqlite);
   await gtfs.schema.ensure();
   sqlite.exec(`
     INSERT INTO trips (source_id, trip_id, route_id, service_id, direction_id) VALUES
@@ -195,11 +193,11 @@ test('SQL field comparisons preserve numeric times, nulls, related rows and coun
 });
 test('disabled repositories remain discoverable and reject counts before SQL', async () => {
   assert(Object.isFrozen(gtfs.gtfsPlus.directions));
-  const before = statements;
+  const before = statements.length;
   await assert.rejects(() => gtfs.gtfsPlus.directions.count(), {
     code: 'GTFS_EXTENSION_DISABLED',
   });
-  assert.equal(statements, before);
+  assert.equal(statements.length, before);
 });
 
 test('SQL field counts include empty strings and support JSON, money, dates and real extrema', async () => {

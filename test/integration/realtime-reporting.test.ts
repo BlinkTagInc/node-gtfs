@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import assert from 'node:assert/strict';
 
@@ -10,7 +10,7 @@ const { transit_realtime: realtime } = GtfsRealtimeBindings;
 
 describe('GTFS-Realtime reporting', () => {
   it('reports a successful refresh lifecycle in milliseconds', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const events: GtfsReportEvent[] = [];
     try {
@@ -60,7 +60,7 @@ describe('GTFS-Realtime reporting', () => {
   });
 
   it('should send structured batch failures through reporter', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const originalFetch = globalThis.fetch;
     const events: GtfsReportEvent[] = [];
 

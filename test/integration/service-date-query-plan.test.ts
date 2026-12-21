@@ -1,13 +1,9 @@
+import { compilePortableQueryPlan } from '../../src/database/kysely/query/plan.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import {
-  Kysely,
-  sql,
-  MysqlQueryCompiler,
-  PostgresQueryCompiler,
-  SqliteDialect,
-} from 'kysely';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { Kysely, sql, MysqlQueryCompiler, PostgresQueryCompiler } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   createSqliteGtfsTables,
   createSqliteGtfsIndexes,
@@ -17,9 +13,9 @@ import { compileRepositoryFilters } from '../../src/query/filters.ts';
 import { createPortableReadQuery } from '../../src/database/kysely/query/execute.ts';
 
 test('service-date windows fetch stop times by source and active trip without a source-wide scan', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   try {
     createSqliteGtfsTables({ database: sqlite });
@@ -50,7 +46,7 @@ test('service-date windows fetch stop times by source and active trip without a 
         sourceIds: ['north'],
         additionalWhere: filters.additionalWhere,
       },
-      {},
+      compilePortableQueryPlan(table, {}),
     )
       .where('arrival_service_day_seconds', '>=', 25200)
       .where('departure_service_day_seconds', '<=', 36000)
@@ -58,7 +54,7 @@ test('service-date windows fetch stop times by source and active trip without a 
       .compile();
     const plan = sqlite
       .prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
-      .all(query.parameters) as { detail: string }[];
+      .all(...(query.parameters as SQLInputValue[])) as { detail: string }[];
     const stopTimeSteps = plan.filter(({ detail }) =>
       /(?:SCAN|SEARCH) stop_times\b/.test(detail),
     );
@@ -67,7 +63,10 @@ test('service-date windows fetch stop times by source and active trip without a 
       stopTimeSteps[0]?.detail ?? '',
       /SEARCH stop_times .*\(source_id=\? AND trip_id=\?\)/,
     );
-    const rows = sqlite.prepare(query.sql).all(query.parameters) as {
+    const rows = sqlite
+      .prepare(query.sql)
+      .all(...(query.parameters as SQLInputValue[]))
+      .map((row) => ({ ...row })) as {
       trip_id: string;
       stop_sequence: number;
     }[];
@@ -101,9 +100,9 @@ test('service-date windows fetch stop times by source and active trip without a 
 });
 
 test('service-date membership preserves null-safe negation, source scope, deduplication and extended hours', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   try {
     // Nullable external storage exercises membership semantics independently
@@ -165,13 +164,16 @@ test('service-date membership preserves null-safe negation, source scope, dedupl
           sourceIds: ['north'],
           additionalWhere: conditions,
         },
-        {},
+        compilePortableQueryPlan(table, {}),
       )
         .select('stop_sequence')
         .orderBy('stop_sequence')
         .compile();
       assert.deepEqual(
-        sqlite.prepare(query.sql).all(query.parameters),
+        sqlite
+          .prepare(query.sql)
+          .all(...(query.parameters as SQLInputValue[]))
+          .map((row) => ({ ...row })),
         expected.map((stop_sequence) => ({ stop_sequence })),
       );
     }

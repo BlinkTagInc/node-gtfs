@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { openSqliteDatabase } from '../../src/database/sqlite/connection.ts';
 import {
   createSqliteGtfsTables,
@@ -21,6 +22,7 @@ test('SQLite open rejects invalid options instead of returning a fallback databa
     { client: false },
     { client: {} },
     { path: 5 },
+    { path: ' ' },
     { unknown: true },
     ':memory:',
     false,
@@ -30,25 +32,12 @@ test('SQLite open rejects invalid options instead of returning a fallback databa
       code: 'GTFS_CONFIG_INVALID',
     });
   }
-  const database = new Database(':memory:');
-  try {
-    assert.equal(openSqliteDatabase({ client: database }), database);
-    assert.throws(
-      () => openSqliteDatabase({ client: database, path: ':memory:' }),
-      { code: 'GTFS_CONFIG_INVALID' },
-    );
-  } finally {
-    database.close();
-  }
-  assert.throws(() => openSqliteDatabase({ client: database }), {
-    code: 'GTFS_CONFIG_INVALID',
-  });
 });
 
 test('every low-level schema entry point rejects unknown and invalid options before SQL', async (t) => {
-  const native = new Database(':memory:');
+  const native = new DatabaseSync(':memory:');
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: native }),
+    dialect: createSqliteDialect(native),
   });
   t.after(() => database.destroy());
   const prepare = t.mock.method(native, 'prepare', () => {
@@ -61,15 +50,16 @@ test('every low-level schema entry point rejects unknown and invalid options bef
       createSqliteGtfsIndexes({ database: native, ...options }),
     (options: object) =>
       inspectSqliteGtfsSchema({ database: native, ...options }),
-    (options: object) =>
-      createKyselyGtfsTables({ database, dialect: 'sqlite', ...options }),
-    (options: object) =>
-      createKyselyGtfsIndexes({ database, dialect: 'sqlite', ...options }),
-    (options: object) =>
-      inspectKyselyGtfsSchema({ database, dialect: 'sqlite', ...options }),
+    (options: object) => createKyselyGtfsTables({ database, ...options }),
+    (options: object) => createKyselyGtfsIndexes({ database, ...options }),
+    (options: object) => inspectKyselyGtfsSchema({ database, ...options }),
   ];
   for (const operation of operations) {
-    for (const options of [{ unknown: true }, { mode: 'invalid' }]) {
+    for (const options of [
+      { unknown: true },
+      { mode: 'invalid' },
+      { dialect: 'mysql', mode: 'recreate' },
+    ]) {
       await assert.rejects(async () => operation(options), {
         code: 'GTFS_CONFIG_INVALID',
       });

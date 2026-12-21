@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { GtfsValidationNoticeCode } from '../../src/diagnostics/errors.ts';
 import { stageGtfsSource } from '../../src/schedule/import/process-source.ts';
@@ -11,11 +11,11 @@ import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 
 function observeReferenceIndexWrites(t: TestContext) {
   const writes = new Map<string, number>();
-  const prepare = Database.prototype.prepare;
+  const prepare = DatabaseSync.prototype.prepare;
   t.mock.method(
-    Database.prototype,
+    DatabaseSync.prototype,
     'prepare',
-    function (this: Database.Database, sql: string) {
+    function (this: DatabaseSync, sql: string) {
       const statement = prepare.call(this, sql);
       if (sql.startsWith('INSERT OR IGNORE INTO reference_values')) {
         const run = statement.run;

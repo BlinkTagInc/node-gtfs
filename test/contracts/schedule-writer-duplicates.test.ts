@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, PostgresDialect, MysqlDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, PostgresDialect, MysqlDialect } from 'kysely';
 import pg from 'pg';
 import mysql from 'mysql2';
 
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { defineGtfsTable } from '../../src/schema/define-table.ts';
 import { createGtfsStoragePlan } from '../../src/database/storage/plan.ts';
@@ -72,11 +73,11 @@ for (const adapter of [
             ? 'mysql'
             : adapter;
       const native =
-        dialect === 'sqlite' ? new Database(':memory:') : undefined;
+        dialect === 'sqlite' ? new DatabaseSync(':memory:') : undefined;
       const database = new Kysely<Record<string, Record<string, unknown>>>({
         dialect:
           native !== undefined
-            ? new SqliteDialect({ database: native })
+            ? createSqliteDialect(native)
             : dialect === 'postgres'
               ? new PostgresDialect({
                   pool: new pg.Pool({ connectionString: postgresUrl }),

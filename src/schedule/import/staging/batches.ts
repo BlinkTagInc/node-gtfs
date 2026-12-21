@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import type {
   NormalizedImportRow,
   NormalizedGtfsValue,
@@ -19,7 +19,7 @@ const MAX_BATCH_BYTES = 1024 * 1024;
 export function createGtfsWorkingBatches<
   Row extends NormalizedImportRow = NormalizedImportRow,
   Position extends GtfsSourcePosition = GtfsSourcePosition,
->(database: Database.Database, tableName: 'records' | 'reference_rows') {
+>(database: DatabaseSync, tableName: 'records' | 'reference_rows') {
   database.exec(`CREATE TABLE ${tableName} (
     filename TEXT, ordinal INTEGER, payload BLOB,
     PRIMARY KEY (filename, ordinal))`);
@@ -44,9 +44,13 @@ export function createGtfsWorkingBatches<
     if (filename === undefined) {
       throw new Error('Missing staged batch filename');
     }
+    const ordinal = lastOrdinals.get(filename);
+    if (ordinal === undefined) {
+      throw new Error('Missing staged batch ordinal');
+    }
     insert.run(
       filename,
-      lastOrdinals.get(filename),
+      ordinal,
       encodeGtfsWorkingBatch({
         rowFields: batchRowFields,
         rowValues: batchRowValues,
@@ -115,7 +119,7 @@ export function createGtfsWorkingBatches<
         // Complete the SELECT before yielding; consumers can write notices on
         // this connection or abandon iteration without leaving a cursor open.
         const batch = read.get(sourceFilename, ordinal) as
-          { ordinal: number; payload: Buffer } | undefined;
+          { ordinal: number; payload: Uint8Array } | undefined;
         if (batch === undefined) {
           return;
         }

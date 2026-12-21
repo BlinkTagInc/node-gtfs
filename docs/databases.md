@@ -13,6 +13,9 @@ The query, import, and export APIs work with all three supported databases.
 
 ## SQLite
 
+node-GTFS uses Node.js's built-in `node:sqlite` module. No additional SQLite
+package is required.
+
 ```js
 import { Gtfs } from 'gtfs';
 
@@ -33,6 +36,34 @@ instance opens a connection; it does not populate or create GTFS tables.
 For a `Gtfs` instance, omit `path` or use `":memory:"` for a temporary in-memory database. Its data
 disappears when the owning instance closes. To import and query in memory,
 use the same instance for both operations.
+
+To share an open connection, pass a `DatabaseSync` from `node:sqlite`.
+Your application closes it after all users have finished.
+
+```js
+import { DatabaseSync } from 'node:sqlite';
+import { Gtfs } from 'gtfs';
+
+const client = new DatabaseSync('./transit.sqlite');
+const gtfs = new Gtfs({ database: { client } });
+
+try {
+  console.table(await gtfs.schedule.routes.all());
+} finally {
+  await gtfs.close();
+  client.close();
+}
+```
+
+To open a connection with node-GTFS’s SQLite defaults, use
+`openSqliteDatabase({ path })` from `gtfs/sqlite`. Omit `path` for an in-memory
+database. Pass the returned connection as `database.client` and call
+`client.close()` when all users have finished.
+
+You can also supply a Kysely client with a SQLite adapter. Both connection
+types use the same tables and indexes. When writing custom SQL, supply the
+time fields such as `arrival_time` and let SQLite calculate the corresponding
+`*_service_day_seconds` columns.
 
 The default `durability: "safe"` uses SQLite durability settings suitable for
 ordinary imports and queries. File databases use WAL, so temporary `-wal`
@@ -176,6 +207,8 @@ if (!inspection.compatible) {
 | `schema.recreate()` | Drop and rebuild enabled tables, deleting their data for **all** sources.       |
 
 All return a `GtfsSchemaInspection` with `compatible` and `tableIssues`.
+If a required `CHECK` constraint is missing or differs from the expected
+expression, `tableIssues[].incompatibleChecks` lists the affected columns.
 `ensure()` and `recreate()` throw if the resulting schema is incompatible.
 They do not affect unrelated application tables. Source scope does not make
 schema recreation source-specific.
@@ -189,6 +222,12 @@ reject incompatible existing structures. They never rebuild tables.
 Routine Schedule replacement uses
 [`onExistingData: "replace-source"`](import.md#replace-an-updated-static-gtfs-feed), not recreation.
 Export and queries inspect the tables they need; neither creates missing data.
+
+If you manage a Kysely database directly, import `createKyselyGtfsTables`,
+`createKyselyGtfsIndexes` and `inspectKyselyGtfsSchema` from `gtfs/kysely`.
+Each takes a named `database` and infers the dialect from its adapter.
+For example, `await inspectKyselyGtfsSchema({ database, includeIndexes: true })`
+checks the tables and indexes without changing them.
 
 ### Schema checks and external changes
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use the built-in `node:sqlite` module for SQLite databases and Schedule import storage. The SQLite helpers and `database.client` use `DatabaseSync`.
+
 ### Added
 
 - Allow stop-wide rider notices with `table_name=stops` and `record_id=stop_id` in `notice_assignments.txt` as a non-standard extension.
@@ -843,7 +847,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Use better-sqlite3 library
 - Make all query methods synchronous
 - Remove `runRawQuery` (use Raw SQLite query instead)
 - Remove `execRawQuery` (use Raw SQLite query instead)
@@ -1161,7 +1164,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Readme updates
 - Reorganize table creation
-- Better SQLite escaping
+- Improve SQLite escaping
 - Dependency updates
 
 ### Added

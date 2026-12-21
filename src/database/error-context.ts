@@ -1,6 +1,8 @@
 const DATABASE_ERROR_FIELDS = [
   'code',
   'errno',
+  'errcode',
+  'errstr',
   'sqlState',
   'constraint',
   'schema',

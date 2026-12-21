@@ -1,4 +1,5 @@
 import { describe, it, before, after } from 'node:test';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   countCsvRows,
   countFeedInventory,
@@ -10,9 +11,9 @@ import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { Kysely, SqliteDialect, sql } from 'kysely';
+import { Kysely, sql } from 'kysely';
 
 import config from '../helpers/test-config.ts';
 import {
@@ -34,7 +35,7 @@ describe('exportGtfs():', () => {
   const sourceDir = path.join(temporaryDir, 'source');
   const outputDirectory = path.join(temporaryDir, 'export');
   let sourceCounts: Record<string, number> = {};
-  let sqlite: Database.Database;
+  let sqlite: DatabaseSync;
 
   before(async () => {
     // Count the rows in the original feed so the export can be compared
@@ -43,7 +44,7 @@ describe('exportGtfs():', () => {
     await extractFixtureArchive(config.sources[0].schedule.path, sourceDir);
     sourceCounts = await countFeedInventory(sourceDir, scheduleManifest);
 
-    sqlite = new Database(':memory:');
+    sqlite = new DatabaseSync(':memory:');
     const database = { client: sqlite };
     await importGtfs({ ...config, database, extensions: [] });
     await exportGtfs({
@@ -99,9 +100,9 @@ describe('exportGtfs():', () => {
 });
 
 it('exports through a caller-owned portable Kysely connection without leaking physical columns', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   const kysely = new Kysely({
-    dialect: new SqliteDialect({ database: db }),
+    dialect: createSqliteDialect(db),
   });
   const temporaryDir = mkdtempSync(
     path.join(tmpdir(), 'gtfs-portable-export-'),
@@ -156,9 +157,9 @@ it('exports through a caller-owned portable Kysely connection without leaking ph
 });
 
 it('rejects schemas without source identity', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   const kysely = new Kysely({
-    dialect: new SqliteDialect({ database: db }),
+    dialect: createSqliteDialect(db),
   });
   const temporaryDir = mkdtempSync(path.join(tmpdir(), 'gtfs-schema-export-'));
 
@@ -195,9 +196,9 @@ it('rejects schemas without source identity', async () => {
 });
 
 it('validates the portable export stream chunk size', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   const kysely = new Kysely({
-    dialect: new SqliteDialect({ database: db }),
+    dialect: createSqliteDialect(db),
   });
   try {
     await assert.rejects(
@@ -240,7 +241,7 @@ it('does not create a missing SQLite database during export', async () => {
 });
 
 it('requires a source for multi-source export and emits original IDs', async () => {
-  const db = new Database(':memory:');
+  const db = new DatabaseSync(':memory:');
   const temporaryDir = mkdtempSync(path.join(tmpdir(), 'gtfs-source-export-'));
   const outputDirectory = path.join(temporaryDir, 'export');
 

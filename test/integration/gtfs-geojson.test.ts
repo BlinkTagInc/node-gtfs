@@ -1,22 +1,21 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
+import { runSyncSqliteTransaction } from '../../src/database/sqlite/transaction.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs, GtfsErrorCode, importGtfs } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import config from '../helpers/test-config.ts';
 import { verifyGeoJSONIntegration } from '../contracts/cases/geojson.ts';
 describe('Gtfs GeoJSON projections', () => {
-  let sqlite: Database.Database;
+  let sqlite: DatabaseSync;
   let gtfs: Gtfs<GtfsDatabase>;
   let sqlStatements: string[];
   before(async () => {
-    sqlStatements = [];
-    sqlite = new Database(':memory:', {
-      verbose(statement) {
-        sqlStatements.push(String(statement));
-      },
-    });
+    sqlite = new DatabaseSync(':memory:');
+    sqlStatements = recordSqliteStatements(sqlite);
     await importGtfs({
       ...config,
       database: { client: sqlite },
@@ -261,10 +260,10 @@ describe('Gtfs GeoJSON projections', () => {
   });
 });
 test('preserves database shape ordering across identity batches, including Unicode IDs', async () => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   const parameterCounts: number[] = [];
   const client = new Kysely({
-    dialect: new SqliteDialect({ database }),
+    dialect: createSqliteDialect(database),
     log(event) {
       if (event.level === 'query' && event.query.sql.startsWith('select')) {
         parameterCounts.push(event.query.parameters.length);
@@ -286,12 +285,12 @@ test('preserves database shape ordering across identity batches, including Unico
     const insert = database.prepare(
       'INSERT INTO shapes (source_id, shape_id, shape_pt_sequence, shape_pt_lon, shape_pt_lat) VALUES (?, ?, ?, ?, ?)',
     );
-    database.transaction(() => {
+    runSyncSqliteTransaction(database, () => {
       for (const shapeId of shapeIds.toReversed()) {
         insert.run('source', shapeId, 2, 1, 1);
         insert.run('source', shapeId, 1, 0, 0);
       }
-    })();
+    });
     parameterCounts.length = 0;
     const collection = await instance.geojson.shapes({
       where: { shape_pt_sequence: 2 },
@@ -317,7 +316,7 @@ test('preserves database shape ordering across identity batches, including Unico
   }
 });
 test('native SQLite executes the GeoJSON projection contract', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   try {
     await verifyGeoJSONIntegration({ client: sqlite });
   } finally {
@@ -325,12 +324,8 @@ test('native SQLite executes the GeoJSON projection contract', async () => {
   }
 });
 test('rejects invalid GeoJSON options and filters before SQL, including empty databases', async () => {
-  let queryCount = 0;
-  const sqlite = new Database(':memory:', {
-    verbose() {
-      queryCount += 1;
-    },
-  });
+  const sqlite = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(sqlite);
   const gtfs = new Gtfs({ database: { client: sqlite } });
   try {
     await gtfs.schema.ensure();
@@ -366,14 +361,14 @@ test('rejects invalid GeoJSON options and filters before SQL, including empty da
         },
         { where: { bogus: true } },
       ]) {
-        queryCount = 0;
+        statements.length = 0;
         await assert.rejects(
           async () => gtfs.geojson[method](options as never),
           {
             code: 'GTFS_QUERY_INVALID',
           },
         );
-        assert.equal(queryCount, 0);
+        assert.equal(statements.length, 0);
       }
     }
     for (const options of [
@@ -381,11 +376,11 @@ test('rejects invalid GeoJSON options and filters before SQL, including empty da
       { where: { trip_id: 'trip' } },
       { where: { service_id: 'service', stopTimes: { some: {} } } },
     ]) {
-      queryCount = 0;
+      statements.length = 0;
       await assert.rejects(async () => gtfs.geojson.stops(options as never), {
         code: 'GTFS_QUERY_INVALID',
       });
-      assert.equal(queryCount, 0);
+      assert.equal(statements.length, 0);
     }
     await assert.rejects(
       async () =>

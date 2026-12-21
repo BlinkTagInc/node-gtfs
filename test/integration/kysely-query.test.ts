@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 
 import { Kysely, sql } from 'kysely';
 
+import { compilePortableQueryPlan } from '../../src/database/kysely/query/plan.ts';
 import { Gtfs, GtfsErrorCode } from '../../src/index.ts';
 import type { GtfsDatabase } from '../../src/schema/index.ts';
 import {
@@ -42,7 +43,7 @@ async function read(
             where: options.where,
           }).additionalWhere,
         },
-        { ...options, where: {} },
+        compilePortableQueryPlan(table, { ...options, where: {} }),
       ),
   });
 }
@@ -63,9 +64,7 @@ async function executeRepositoryFilterQuery(
       sourceIds: ['north'],
       additionalWhere: filters.additionalWhere,
     },
-    {
-      select,
-    },
+    compilePortableQueryPlan(table, { select }),
   );
   return filters.relatedTables;
 }
@@ -199,7 +198,7 @@ describe('portable Kysely read layer', () => {
         ] as const;
         const compiled = createPortableReadQuery(
           { database, dialect, table, sourceIds: ['north'], additionalWhere },
-          { orderBy, limit: 10, offset: 2 },
+          compilePortableQueryPlan(table, { orderBy, limit: 10, offset: 2 }),
         )
           .select('trip_id')
           .compile();
@@ -233,7 +232,9 @@ describe('portable Kysely read layer', () => {
           [null, undefined],
           new Array(1),
         ]) {
-          const options = { where: { route_id: value } } as never;
+          const options = compilePortableQueryPlan(context.table, {
+            where: { route_id: value },
+          });
           await assert.rejects(executePortableFindMany(context, options), {
             code: 'GTFS_QUERY_INVALID',
           });
@@ -418,13 +419,13 @@ describe('portable Kysely read layer', () => {
             table: compiledTableRegistry.routes,
             sourceIds: ['north', 'south'],
           },
-          {
+          compilePortableQueryPlan(compiledTableRegistry.routes, {
             where: { agency_id: 'agency' },
             select: ['source_id', 'route_id', 'route_short_name'],
             orderBy: [{ field: 'route_short_name', direction: 'desc' }],
             limit: 5,
             offset: 2,
-          },
+          }),
         );
         assert.deepEqual(rows, []);
         assert.equal(queries.length, 1);
@@ -461,7 +462,7 @@ describe('portable Kysely read layer', () => {
             table: compiledTableRegistry.stopTimes,
             sourceIds: null,
           },
-          {},
+          compilePortableQueryPlan(compiledTableRegistry.stopTimes, {}),
         );
         await executePortableFindMany(
           {
@@ -470,7 +471,9 @@ describe('portable Kysely read layer', () => {
             table: compiledTableRegistry.stopTimes,
             sourceIds: null,
           },
-          { select: ['trip_id', 'arrival_service_day_seconds'] },
+          compilePortableQueryPlan(compiledTableRegistry.stopTimes, {
+            select: ['trip_id', 'arrival_service_day_seconds'],
+          }),
         );
 
         assert.equal(queries.length, 2);

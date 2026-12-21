@@ -29,7 +29,6 @@ export function createKyselyImportTarget<DB>(options: {
       : options.storagePlan;
   const target: ScheduleImportTarget = {
     schemaDatabase: { database, dialect: storagePlan.dialect },
-    databaseDescription: `Kysely ${storagePlan.dialect} database`,
     errorDetails: { databaseDialect: storagePlan.dialect },
     storagePlan,
     initialize() {

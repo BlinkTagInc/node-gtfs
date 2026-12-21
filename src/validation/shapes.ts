@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
 import {
   GtfsValidationNoticeCode,
   type GtfsValidationNotice,
@@ -20,7 +20,7 @@ function permitsContinuousStopping(value: number | undefined): boolean {
   return value === 0 || value === 2 || value === 3;
 }
 
-export function createGtfsShapeRequirements(database: Database.Database) {
+export function createGtfsShapeRequirements(database: DatabaseSync) {
   database.exec(`
     CREATE TABLE continuous_routes (route_id TEXT PRIMARY KEY, flags INTEGER) WITHOUT ROWID;
     CREATE TABLE continuous_trip_segments (
@@ -45,19 +45,17 @@ export function createGtfsShapeRequirements(database: Database.Database) {
         ELSE last_flags END,
       last_sequence = max(last_sequence, excluded.last_sequence)
   `);
-  const getRoute = database
-    .prepare('SELECT flags FROM continuous_routes WHERE route_id = ?')
-    .pluck();
-  const getSegments = database
-    .prepare(
-      'SELECT segment_flags FROM continuous_trip_segments WHERE trip_id = ?',
-    )
-    .pluck();
+  const getRoute = database.prepare(
+    'SELECT flags FROM continuous_routes WHERE route_id = ?',
+  );
+  const getSegments = database.prepare(
+    'SELECT segment_flags FROM continuous_trip_segments WHERE trip_id = ?',
+  );
 
   function requiresShape(row: GtfsValidationSourceRecord['row']): boolean {
     const routeFlags =
-      (getRoute.get(row.route_id ?? '') as number | undefined) ?? 0;
-    const segmentFlags = getSegments.get(row.trip_id ?? '') as
+      (getRoute.get(row.route_id ?? '')?.flags as number | undefined) ?? 0;
+    const segmentFlags = getSegments.get(row.trip_id ?? '')?.segment_flags as
       number | undefined;
     // Known route defaults still establish the geometry requirement when no
     // stop-time rows are available to supply overrides.

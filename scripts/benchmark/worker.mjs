@@ -3,6 +3,8 @@
  * v4 resolves its package and dependencies from an isolated baseline install.
  */
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -39,9 +41,7 @@ const startup = await measure(
     ),
 );
 const api = startup.value;
-const Database = requirePackage('better-sqlite3');
-const sqliteInfo = requirePackage('better-sqlite3/package.json');
-const originalPragma = Database.prototype.pragma;
+const originalExec = DatabaseSync.prototype.exec;
 const pragmaNames = [
   'journal_mode',
   'synchronous',
@@ -57,17 +57,22 @@ const pragmas = (database) =>
   Object.fromEntries(
     pragmaNames.map((name) => [
       name,
-      originalPragma.call(database, name, { simple: true }),
+      database.prepare(`PRAGMA ${name}`).get()[name],
     ]),
   );
 let database;
 const pragmaTransitions = [];
 // Observe owned connections without replacing the public import/query paths.
 // Only configuration calls are observed; row reads and writes are untouched.
-Database.prototype.pragma = function (statement, ...args) {
-  const result = originalPragma.call(this, statement, ...args);
-  if (this.name === job.databasePath) {
+DatabaseSync.prototype.exec = function (sql) {
+  const result = originalExec.call(this, sql);
+  if (
+    sql.startsWith('PRAGMA ') &&
+    (database === this ||
+      (!database && this.location() === realpathSync(job.databasePath)))
+  ) {
     database = this;
+    const statement = sql.slice(7);
     if (/^(journal_mode|synchronous)\s*=/i.test(statement)) {
       pragmaTransitions.push({ statement, effective: pragmas(this) });
     }
@@ -98,7 +103,8 @@ const unsafeBulk =
   (job.durability === 'unsafe-bulk' || job.profile === 'controlled-unsafe');
 const opened = await measure(() => {
   if (job.version === 'v4') {
-    return api.openDb({ sqlitePath: job.databasePath });
+    database = api.openDb({ sqlitePath: job.databasePath });
+    return database;
   }
   gtfs = new api.Gtfs({
     database: {
@@ -121,7 +127,7 @@ const opened = await measure(() => {
   });
   return gtfs;
 });
-assert.ok(database?.open, 'Owned database was not observed');
+assert.ok(database, 'Owned database was not observed');
 const defaultPragmas = pragmas(database);
 if (job.profile !== 'defaults') {
   for (const statement of [
@@ -133,7 +139,7 @@ if (job.profile !== 'defaults') {
     'locking_mode = NORMAL',
     'read_uncommitted = OFF',
   ]) {
-    database.pragma(statement);
+    database.exec(`PRAGMA ${statement}`);
   }
   if (
     job.profile === 'controlled-unsafe' &&
@@ -142,8 +148,8 @@ if (job.profile !== 'defaults') {
   ) {
     database.unsafeMode(true);
     try {
-      database.pragma('journal_mode = OFF');
-      database.pragma('synchronous = OFF');
+      database.exec('PRAGMA journal_mode = OFF');
+      database.exec('PRAGMA synchronous = OFF');
     } finally {
       database.unsafeMode(false);
     }
@@ -161,7 +167,6 @@ const result = {
   open: opened.metrics,
   packageVersion: packageInfo.version,
   nodeVersion: process.version,
-  betterSqlite3Version: sqliteInfo.version,
   sqliteVersion: database.prepare('select sqlite_version() as version').get()
     .version,
   defaultPragmas,
@@ -176,12 +181,15 @@ function tableEvidence() {
   for (const table of plan.tables) {
     const digest = createDigest();
     const fields = Object.keys(table.fields);
-    const rows = database
-      .prepare(
-        `select ${fields.map(quote).join(',')} from ${quote(table.tableName)}`,
-      )
-      .safeIntegers(true)
-      .iterate();
+    const statement = database.prepare(
+      `select ${fields.map(quote).join(',')} from ${quote(table.tableName)}`,
+    );
+    if (job.version === 'v4') {
+      statement.safeIntegers(true);
+    } else {
+      statement.setReadBigInts(true);
+    }
+    const rows = statement.iterate();
     for (const row of rows) {
       digest.add(
         fields.map((name) =>
@@ -461,6 +469,6 @@ try {
   );
   result.close = closed.metrics;
   result.afterCloseBytes = await fileSizes();
-  Database.prototype.pragma = originalPragma;
+  DatabaseSync.prototype.exec = originalExec;
 }
 process.stdout.write(JSON.stringify(result));

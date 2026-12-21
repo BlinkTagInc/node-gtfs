@@ -1,11 +1,10 @@
 overrides:
-  'jsdoc>markdown-it': '15.1.1'
+  'jsdoc>markdown-it': '15.2.0'
   # The published bindings include generated code. Only their build uses the CLI.
   'gtfs-realtime-bindings@3.0.0>protobufjs-cli': '-'
 minimumReleaseAgeExclude:
-  - markdown-it@15.1.1
-  - rolldown-plugin-dts@0.31.3
-  - tsdown@0.23.11
+  - markdown-it@15.2.0
+  - lint-staged@17.7.1
 permissions:
   tsdown:
     skills: true

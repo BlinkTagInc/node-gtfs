@@ -4,7 +4,7 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import {
   stageGtfsSource,
@@ -90,15 +90,15 @@ test('direct normalized batches match staged records, stay bounded, and do not w
   };
   const staged = await stageGtfsSource(options);
   t.after(() => staged.close());
-  const prepare = Database.prototype.prepare;
+  const prepare = DatabaseSync.prototype.prepare;
   const workingDirectories = new Set<string>();
   t.mock.method(
-    Database.prototype,
+    DatabaseSync.prototype,
     'prepare',
-    function (this: Database.Database, sql: string) {
+    function (this: DatabaseSync, sql: string) {
       const statement = prepare.call(this, sql);
-      if (path.basename(this.name) === 'records.sqlite') {
-        workingDirectories.add(path.dirname(this.name));
+      if (path.basename(this.location() ?? ':memory:') === 'records.sqlite') {
+        workingDirectories.add(path.dirname(this.location() ?? ':memory:'));
         if (
           /^INSERT INTO (records|reference_rows|record_keys|reference_values)\b/u.test(
             sql,
@@ -147,7 +147,7 @@ test('direct normalized batches match staged records, stay bounded, and do not w
 
 test('a late direct write failure restores the entire source and preserves another source', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-direct-rollback-'));
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(async () => {
     database.close();
     await rm(directory, { recursive: true, force: true });
@@ -190,9 +190,9 @@ test('a late direct write failure restores the entire source and preserves anoth
     const statement = prepare(sql);
     if (sql.startsWith('INSERT INTO "stops"')) {
       const run = statement.run.bind(statement);
-      t.mock.method(statement, 'run', (...values: unknown[]) => {
+      t.mock.method(statement, 'run', (...values: SQLInputValue[]) => {
         const result = run(...values);
-        successfulWrites += result.changes;
+        successfulWrites += Number(result.changes);
         return result;
       });
     }
@@ -209,7 +209,7 @@ test('a late direct write failure restores the entire source and preserves anoth
     return true;
   });
   assert.equal(successfulWrites, 100_000);
-  assert.equal(database.inTransaction, false);
+  assert.equal(database.isTransaction, false);
   assert.deepEqual(
     {
       routes: database.prepare('SELECT * FROM routes ORDER BY source_id').all(),
@@ -225,7 +225,8 @@ test('a late direct write failure restores the entire source and preserves anoth
   assert.deepEqual(
     database
       .prepare('SELECT source_id,stop_id FROM stops ORDER BY source_id')
-      .all(),
+      .all()
+      .map((row) => ({ ...row })),
     [
       { source_id: 'other', stop_id: 'old' },
       { source_id: 'target', stop_id: 'new' },
@@ -253,13 +254,13 @@ test('direct CSV delivery reads once and closes streams and working storage when
     },
   );
   const workingDirectories = new Set<string>();
-  const prepare = Database.prototype.prepare;
+  const prepare = DatabaseSync.prototype.prepare;
   t.mock.method(
-    Database.prototype,
+    DatabaseSync.prototype,
     'prepare',
-    function (this: Database.Database, sql: string) {
-      if (path.basename(this.name) === 'records.sqlite') {
-        workingDirectories.add(path.dirname(this.name));
+    function (this: DatabaseSync, sql: string) {
+      if (path.basename(this.location() ?? ':memory:') === 'records.sqlite') {
+        workingDirectories.add(path.dirname(this.location() ?? ':memory:'));
       }
       return prepare.call(this, sql);
     },

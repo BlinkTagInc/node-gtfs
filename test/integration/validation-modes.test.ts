@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { importGtfs, isGtfsError } from '../../src/index.ts';
 
 const files = {
@@ -25,7 +25,7 @@ for (const mode of ['off', 'strict', 'permissive'] as const) {
         path.join(tmpdir(), 'gtfs-validation-modes-'),
       );
       t.after(() => rm(directory, { recursive: true, force: true }));
-      const database = new Database(':memory:');
+      const database = new DatabaseSync(':memory:');
       t.after(() => database.close());
       await Promise.all(
         Object.entries(files).map(([filename, contents]) =>
@@ -83,7 +83,10 @@ for (const mode of ['off', 'strict', 'permissive'] as const) {
           });
         }
         assert.deepEqual(
-          database.prepare('SELECT stop_id, stop_name FROM stops').all(),
+          database
+            .prepare('SELECT stop_id, stop_name FROM stops')
+            .all()
+            .map((row) => ({ ...row })),
           [
             {
               stop_id: 'stop',
@@ -114,9 +117,13 @@ for (const mode of ['off', 'strict', 'permissive'] as const) {
                 },
               ],
         );
-        assert.deepEqual(database.prepare('SELECT route_id FROM trips').all(), [
-          { route_id: 'missing-route' },
-        ]);
+        assert.deepEqual(
+          database
+            .prepare('SELECT route_id FROM trips')
+            .all()
+            .map((row) => ({ ...row })),
+          [{ route_id: 'missing-route' }],
+        );
       }
     });
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { createGtfsWorkingStore } from '../../src/schedule/import/staging/store.ts';
 import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
@@ -26,18 +26,19 @@ test('default staging stores bounded chunks without populating keep-first keys',
       );
     }
     store.finish();
-    const database = new Database(
+    const database = new DatabaseSync(
       path.join(store.directory, 'records.sqlite'),
-      { readonly: true },
+      { readOnly: true },
     );
     try {
       assert.equal(
-        database.prepare('SELECT count(*) FROM record_keys').pluck().get(),
+        database.prepare('SELECT count(*) AS total FROM record_keys').get()
+          ?.total,
         0,
         'Unkeyed records must not consume duplicate-index entries',
       );
       assert.equal(
-        database.prepare('SELECT count(*) FROM records').pluck().get(),
+        database.prepare('SELECT count(*) AS total FROM records').get()?.total,
         5,
       );
     } finally {
@@ -95,13 +96,14 @@ test('keep-first staging preserves null-containing keys, first positions, and or
     assert.throws(() => write(3, second), /record ordinals must increase/u);
     assert.equal(write(1003, second), undefined);
     store.finish();
-    const database = new Database(
+    const database = new DatabaseSync(
       path.join(store.directory, 'records.sqlite'),
-      { readonly: true },
+      { readOnly: true },
     );
     try {
       assert.equal(
-        database.prepare('SELECT count(*) FROM record_keys').pluck().get(),
+        database.prepare('SELECT count(*) AS total FROM record_keys').get()
+          ?.total,
         2,
       );
       const plan = database

@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import {
-  Kysely,
-  PostgresDialect,
-  MysqlDialect,
-  SqliteDialect,
-  sql,
-} from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, PostgresDialect, MysqlDialect, sql } from 'kysely';
 import pg from 'pg';
 import mysql from 'mysql2';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { Gtfs } from '../../src/index.ts';
 import { GtfsError, isGtfsError } from '../../src/diagnostics/errors.ts';
 import { runSqliteTransaction } from '../../src/database/sqlite/transaction.ts';
@@ -323,9 +318,9 @@ test(
   'owned Kysely transaction: commit plus rollback failure preserves both errors and releases its reservation',
   { timeout: 5000 },
   async (t) => {
-    const native = new Database(':memory:');
+    const native = new DatabaseSync(':memory:');
     const db = new Kysely<Record<string, never>>({
-      dialect: new SqliteDialect({ database: native }),
+      dialect: createSqliteDialect(native),
     });
     t.after(() => db.destroy());
     const primary = new Error('commit failed');
@@ -352,7 +347,7 @@ test(
 
 for (const borrowed of [false, true]) {
   test(`native SQLite: ${borrowed ? 'borrowed' : 'owned'} rollback failure preserves cancellation and its reason`, async (t) => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     t.after(() => database.close());
     database.exec('CREATE TABLE pending (id INTEGER)');
     if (borrowed) {
@@ -387,7 +382,7 @@ for (const borrowed of [false, true]) {
       (error) => assertFailures(error, primary, cleanup),
     );
     assert.equal(primary.cause, reason);
-    assert.equal(database.inTransaction, true);
+    assert.equal(database.isTransaction, true);
     assert.equal(
       statements.filter((statement) => statement.startsWith('ROLLBACK')).length,
       1,
@@ -399,7 +394,7 @@ for (const borrowed of [false, true]) {
 }
 
 test('native SQLite: commit and rollback failures preserve the commit error and driver metadata', async (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   const primary = Object.assign(new Error('commit failed'), {
     code: 'SQLITE_IOERR',
@@ -430,7 +425,7 @@ test('native SQLite: commit and rollback failures preserve the commit error and 
 });
 
 test('native SQLite: successful rollback rethrows even a non-Error value unchanged', async (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   await assert.rejects(
     runSqliteTransaction(database, async () => {
@@ -438,12 +433,12 @@ test('native SQLite: successful rollback rethrows even a non-Error value unchang
     }),
     (error) => error === null,
   );
-  assert.equal(database.inTransaction, false);
+  assert.equal(database.isTransaction, false);
   assert.equal(await runSqliteTransaction(database, async () => 7), 7);
 });
 
 test('native SQLite: savepoint release failure retains the original error after rolling back the writes', async (t) => {
-  const database = new Database(':memory:');
+  const database = new DatabaseSync(':memory:');
   t.after(() => database.close());
   database.exec('CREATE TABLE pending (id INTEGER); BEGIN');
   const primary = new Error('operation failed');
@@ -463,16 +458,16 @@ test('native SQLite: savepoint release failure retains the original error after 
     }),
     (error) => assertFailures(error, primary, cleanup),
   );
-  assert.equal(database.inTransaction, true);
+  assert.equal(database.isTransaction, true);
   assert.deepEqual(database.prepare('SELECT * FROM pending').all(), []);
   mock.mock.restore();
   database.exec('ROLLBACK');
 });
 
 test('owned Kysely transaction: rollback failure retains an undefined rejection and releases the connection', async (t) => {
-  const native = new Database(':memory:');
+  const native = new DatabaseSync(':memory:');
   const db = new Kysely<Record<string, never>>({
-    dialect: new SqliteDialect({ database: native }),
+    dialect: createSqliteDialect(native),
   });
   t.after(() => db.destroy());
   const cleanup = new Error('rollback failed');

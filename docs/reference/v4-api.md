@@ -87,26 +87,26 @@ for source, trip and operating-date lookups.
 
 ## Lifecycle, operations, and utilities
 
-| V4 API                                        | V5 action                                                                                                                                               |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `openDb({ sqlitePath })`                      | `new Gtfs({ database: { path } })`; no global connection registry                                                                                       |
-| `openDb({ db })`                              | `new Gtfs({ database: { client: db } })`; the client remains caller-owned                                                                               |
-| `closeDb(db)`                                 | `await gtfs.close()`; close a borrowed client separately                                                                                                |
-| `deleteDb(db)`                                | Close all users of the database, then delete the known disposable file yourself; `schema.recreate()` rebuilds enabled tables but does not delete a file |
-| `importGtfs(config)`                          | `await importGtfs(config)` with nested v5 configuration; always returns `GtfsImportResult`                                                              |
-| `importGtfsToKysely(config, { db, dialect })` | `await importGtfs({ ...config, database: { client: db } })`; client adapter supplies the dialect                                                        |
-| `updateGtfsRealtime(config)`                  | `await refreshGtfsRealtime(config)` or `await gtfs.realtime.refresh()`                                                                                  |
-| `exportGtfs(config)`                          | `await exportGtfs(config)` or `await gtfs.export({ sourceId, outputDirectory })`; returns `GtfsExportResult`                                            |
-| `advancedQuery(table, options)`               | Execute typed SQL inside `gtfs.database.withKysely({ callback })`                                                                                       |
-| `getStopsAsGeoJSON(query)`                    | `await gtfs.geojson.stops({ where })`; related route filters use `routeId`                                                                              |
-| `getShapesAsGeoJSON(query)`                   | `await gtfs.geojson.routes({ where })` for combined route geometry, or `gtfs.geojson.shapes()` for one line per shape                                   |
-| `getServiceIdsByDate(date)`                   | The [calendar query below](#service-ids-without-trips)                                                                                                  |
-| `isGtfsValidationError(error)`                | `isGtfsError(error) && error.category === 'validation'`                                                                                                 |
-| `formatGtfsError(error, { verbosity })`       | `formatGtfsError(error, { audience })`                                                                                                                  |
-| `prepDirectory(path)`                         | Let export manage its output, or use `node:fs/promises` for an application-owned directory; v4 deleted existing contents                                |
-| `unzip(path, output)`                         | Pass the ZIP directly to import; use a separate archive library for general extraction                                                                  |
-| `generateFolderName(name)`                    | Set `export.outputDirectory` explicitly, or choose your application's own filename policy                                                               |
-| `untildify(path)`                             | Use an absolute path or construct a path with `node:os` `homedir()` and `node:path`                                                                     |
+| V4 API                                        | V5 action                                                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `openDb({ sqlitePath })`                      | `new Gtfs({ database: { path } })`; no global connection registry                                                        |
+| `openDb({ db })`                              | Pass an open `DatabaseSync` or Kysely client to `new Gtfs({ database: { client: db } })`                                 |
+| `closeDb(db)`                                 | Call `await gtfs.close()`, then `db.close()` for a borrowed SQLite connection after its last use                         |
+| `deleteDb(db)`                                | Close all connections, then remove the known disposable database file with `node:fs`                                     |
+| `importGtfs(config)`                          | `await importGtfs(config)` with nested v5 configuration; always returns `GtfsImportResult`                               |
+| `importGtfsToKysely(config, { db, dialect })` | `await importGtfs({ ...config, database: { client: db } })`; client adapter supplies the dialect                         |
+| `updateGtfsRealtime(config)`                  | `await refreshGtfsRealtime(config)` or `await gtfs.realtime.refresh()`                                                   |
+| `exportGtfs(config)`                          | `await exportGtfs(config)` or `await gtfs.export({ sourceId, outputDirectory })`; returns `GtfsExportResult`             |
+| `advancedQuery(table, options)`               | Execute typed SQL inside `gtfs.database.withKysely({ callback })`                                                        |
+| `getStopsAsGeoJSON(query)`                    | `await gtfs.geojson.stops({ where })`; related route filters use `routeId`                                               |
+| `getShapesAsGeoJSON(query)`                   | `await gtfs.geojson.routes({ where })` for combined route geometry, or `gtfs.geojson.shapes()` for one line per shape    |
+| `getServiceIdsByDate(date)`                   | The [calendar query below](#service-ids-without-trips)                                                                   |
+| `isGtfsValidationError(error)`                | `isGtfsError(error) && error.category === 'validation'`                                                                  |
+| `formatGtfsError(error, { verbosity })`       | `formatGtfsError(error, { audience })`                                                                                   |
+| `prepDirectory(path)`                         | Let export manage its output, or use `node:fs/promises` for an application-owned directory; v4 deleted existing contents |
+| `unzip(path, output)`                         | Pass the ZIP directly to import; use a separate archive library for general extraction                                   |
+| `generateFolderName(name)`                    | Set `export.outputDirectory` explicitly, or choose your application's own filename policy                                |
+| `untildify(path)`                             | Use an absolute path or construct a path with `node:os` `homedir()` and `node:path`                                      |
 
 `importGtfsToKysely` options `manageSchema` and `includeNodeGtfsExtras` have no
 direct equivalents. Import ensures the enabled managed tables and always uses

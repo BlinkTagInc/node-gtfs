@@ -5,7 +5,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { describe, test } from 'node:test';
 
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 
 import { importGtfs } from '../../src/operations.ts';
 import { GtfsErrorCode } from '../../src/diagnostics/errors.ts';
@@ -63,7 +63,7 @@ async function writeMinimalSchedule(
 
 describe('v5 Schedule import configuration', () => {
   test('uses the stable default identity for one source without sourceId', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     const directory = mkdtempSync(path.join(tmpdir(), 'gtfs-default-source-'));
     try {
       await writeMinimalSchedule(directory, 'Default Source');
@@ -74,7 +74,10 @@ describe('v5 Schedule import configuration', () => {
       });
 
       assert.deepEqual(
-        database.prepare('SELECT DISTINCT source_id FROM agency').pluck().all(),
+        database
+          .prepare('SELECT DISTINCT source_id FROM agency')
+          .all()
+          .map((row) => row.source_id),
         ['default'],
       );
     } finally {
@@ -84,7 +87,7 @@ describe('v5 Schedule import configuration', () => {
   });
 
   test('applies validation and source-error policy independently per source', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       const result = await importGtfs({
         database: { client: database },
@@ -124,8 +127,8 @@ describe('v5 Schedule import configuration', () => {
       assert.deepEqual(
         database
           .prepare('SELECT DISTINCT source_id FROM agency ORDER BY source_id')
-          .pluck()
-          .all(),
+          .all()
+          .map((row) => row.source_id),
         ['complete-second'],
       );
     } finally {
@@ -134,7 +137,7 @@ describe('v5 Schedule import configuration', () => {
   });
 
   test('stops before later sources when the failing source uses abort', async () => {
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
     try {
       await assert.rejects(
         importGtfs({
@@ -183,7 +186,7 @@ describe('v5 Schedule import configuration', () => {
     const secondDirectory = mkdtempSync(
       path.join(tmpdir(), 'gtfs-source-policy-second-'),
     );
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
 
     try {
       await writeMinimalSchedule(firstDirectory, 'First Agency');
@@ -227,29 +230,25 @@ describe('v5 Schedule import configuration', () => {
       assert.equal(
         database
           .prepare('SELECT agency_name FROM agency WHERE source_id = ?')
-          .pluck()
-          .get('same-source'),
+          .get('same-source')?.agency_name,
         'Replacement Agency',
       );
       assert.equal(
         database
-          .prepare('SELECT COUNT(*) FROM stops WHERE source_id = ?')
-          .pluck()
-          .get('same-source'),
+          .prepare('SELECT COUNT(*) AS total FROM stops WHERE source_id = ?')
+          .get('same-source')?.total,
         1,
       );
       assert.equal(
         database
           .prepare('SELECT agency_name FROM agency WHERE source_id = ?')
-          .pluck()
-          .get('other-source'),
+          .get('other-source')?.agency_name,
         'First Agency',
       );
       assert.equal(
         database
-          .prepare('SELECT COUNT(*) FROM stops WHERE source_id = ?')
-          .pluck()
-          .get('other-source'),
+          .prepare('SELECT COUNT(*) AS total FROM stops WHERE source_id = ?')
+          .get('other-source')?.total,
         2,
       );
     } finally {
@@ -268,7 +267,7 @@ describe('v5 Schedule import configuration', () => {
     const secondDirectory = mkdtempSync(
       path.join(tmpdir(), 'gtfs-source-reject-second-'),
     );
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
 
     try {
       await writeMinimalSchedule(firstDirectory, 'First Agency');
@@ -314,8 +313,7 @@ describe('v5 Schedule import configuration', () => {
       assert.equal(
         database
           .prepare('SELECT agency_name FROM agency WHERE source_id = ?')
-          .pluck()
-          .get('same-source'),
+          .get('same-source')?.agency_name,
         'First Agency',
       );
     } finally {
@@ -334,7 +332,7 @@ describe('v5 Schedule import configuration', () => {
     const secondDirectory = mkdtempSync(
       path.join(tmpdir(), 'gtfs-source-atomic-second-'),
     );
-    const database = new Database(':memory:');
+    const database = new DatabaseSync(':memory:');
 
     try {
       await writeMinimalSchedule(firstDirectory, 'First Agency', 'First Stop');
@@ -379,14 +377,14 @@ describe('v5 Schedule import configuration', () => {
           GtfsErrorCode.DATABASE_OPERATION_FAILED,
       );
 
-      assert.equal(database.inTransaction, false);
+      assert.equal(database.isTransaction, false);
       assert.deepEqual(
         database
           .prepare(
             'SELECT agency_name FROM agency WHERE source_id = ? ORDER BY agency_name',
           )
-          .pluck()
-          .all('same-source'),
+          .all('same-source')
+          .map((row) => row.agency_name),
         ['First Agency'],
       );
       assert.deepEqual(
@@ -394,8 +392,8 @@ describe('v5 Schedule import configuration', () => {
           .prepare(
             'SELECT stop_name FROM stops WHERE source_id = ? ORDER BY stop_name',
           )
-          .pluck()
-          .all('same-source'),
+          .all('same-source')
+          .map((row) => row.stop_name),
         ['First Stop'],
       );
     } finally {

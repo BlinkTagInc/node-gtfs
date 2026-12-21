@@ -3,10 +3,11 @@ import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
 
 import { describe, it } from 'node:test';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import {
   Gtfs,
   GtfsErrorCode,
@@ -24,11 +25,11 @@ import { encodeRealtimeFeed } from '../helpers/realtime-feed.ts';
 describe('GTFS schema lifecycle:', () => {
   for (const adapter of ['native', 'kysely'] as const) {
     it(`imports and refreshes preserve existing tables with the ${adapter} adapter`, async (t) => {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const client =
         adapter === 'native'
           ? sqlite
-          : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+          : new Kysely({ dialect: createSqliteDialect(sqlite) });
       const database = { client };
       const events: GtfsReportEvent[] = [];
       const gtfs = new Gtfs({
@@ -111,7 +112,10 @@ describe('GTFS schema lifecycle:', () => {
           undefined,
         );
         assert.deepEqual(
-          sqlite.prepare('SELECT * FROM application_data').all(),
+          sqlite
+            .prepare('SELECT * FROM application_data')
+            .all()
+            .map((row) => ({ ...row })),
           [{ id: 1 }],
         );
         assert.equal(
@@ -129,11 +133,11 @@ describe('GTFS schema lifecycle:', () => {
     });
 
     it(`Realtime refresh rejects schema drift without fetching or replacing data with the ${adapter} adapter`, async (t) => {
-      const sqlite = new Database(':memory:');
+      const sqlite = new DatabaseSync(':memory:');
       const client =
         adapter === 'native'
           ? sqlite
-          : new Kysely({ dialect: new SqliteDialect({ database: sqlite }) });
+          : new Kysely({ dialect: createSqliteDialect(sqlite) });
       const fetch = t.mock.method(globalThis, 'fetch', async () => {
         throw new Error('Must not fetch');
       });
@@ -158,9 +162,13 @@ describe('GTFS schema lifecycle:', () => {
           }),
           { code: GtfsErrorCode.SCHEMA_INVALID },
         );
-        assert.deepEqual(sqlite.prepare('SELECT sentinel FROM agency').all(), [
-          { sentinel: 'kept' },
-        ]);
+        assert.deepEqual(
+          sqlite
+            .prepare('SELECT sentinel FROM agency')
+            .all()
+            .map((row) => ({ ...row })),
+          [{ sentinel: 'kept' }],
+        );
         assert.equal(fetch.mock.callCount(), 0);
       } finally {
         if (client instanceof Kysely) {
@@ -173,7 +181,7 @@ describe('GTFS schema lifecycle:', () => {
   }
 
   it('returns structured SQLite differences from explicit validation without writing', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const gtfs = new Gtfs({
       database: { client: db },
       reporting: { level: 'silent' },
@@ -202,10 +210,10 @@ describe('GTFS schema lifecycle:', () => {
   });
 
   it('rejects every supplied schema-method argument before querying', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     let queryCount = 0;
     const database = new Kysely<Record<string, Record<string, unknown>>>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
       log() {
         queryCount += 1;
       },
@@ -242,7 +250,7 @@ describe('GTFS schema lifecycle:', () => {
   });
 
   it('rejects existing schema drift without replacing the drifted table', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       db.exec('CREATE TABLE agency (sentinel TEXT)');
       db.prepare('INSERT INTO agency (sentinel) VALUES (?)').run('kept');
@@ -273,7 +281,7 @@ describe('GTFS schema lifecycle:', () => {
           );
         },
       );
-      const row = db.prepare('SELECT sentinel FROM agency').get();
+      const row = { ...db.prepare('SELECT sentinel FROM agency').get() };
       assert.deepEqual(row, { sentinel: 'kept' });
     } finally {
       db.close();
@@ -281,7 +289,7 @@ describe('GTFS schema lifecycle:', () => {
   });
 
   it('does not drop or truncate existing SQLite tables in ensure mode', () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       createSqliteGtfsTables({ database: db, mode: 'recreate' });
       db.prepare(
@@ -301,7 +309,7 @@ describe('GTFS schema lifecycle:', () => {
         database: db,
         mode: 'ensure',
       });
-      const row = db.prepare('SELECT agency_id FROM agency').get() as {
+      const row = { ...db.prepare('SELECT agency_id FROM agency').get() } as {
         agency_id: string;
       };
 
@@ -313,7 +321,7 @@ describe('GTFS schema lifecycle:', () => {
   });
 
   it('reports destructive scope before recreating SQLite tables', async () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     const events: GtfsReportEvent[] = [];
     const gtfs = new Gtfs({
       database: { client: db },
@@ -336,10 +344,20 @@ describe('GTFS schema lifecycle:', () => {
       );
       const inspection = await gtfs.schema.recreate();
       assert.equal(inspection.compatible, true);
-      assert.deepEqual(db.prepare('SELECT * FROM agency').all(), []);
-      assert.deepEqual(db.prepare('SELECT * FROM application_data').all(), [
-        { id: 1 },
-      ]);
+      assert.deepEqual(
+        db
+          .prepare('SELECT * FROM agency')
+          .all()
+          .map((row) => ({ ...row })),
+        [],
+      );
+      assert.deepEqual(
+        db
+          .prepare('SELECT * FROM application_data')
+          .all()
+          .map((row) => ({ ...row })),
+        [{ id: 1 }],
+      );
 
       assert.ok(
         events.some(
@@ -358,9 +376,9 @@ describe('GTFS schema lifecycle:', () => {
   });
 
   it('uses the same explicit read-only validation contract through Kysely', async () => {
-    const sqlite = new Database(':memory:');
+    const sqlite = new DatabaseSync(':memory:');
     const db = new Kysely<Record<string, Record<string, unknown>>>({
-      dialect: new SqliteDialect({ database: sqlite }),
+      dialect: createSqliteDialect(sqlite),
     });
     const gtfs = new Gtfs({
       database: { client: db },
@@ -388,7 +406,7 @@ describe('GTFS schema lifecycle:', () => {
 
   it('preserves existing rows when strict source validation fails before writes', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-failed-import-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
 
     try {
       createSqliteGtfsTables({
@@ -426,7 +444,8 @@ describe('GTFS schema lifecycle:', () => {
       );
       const ids = db
         .prepare('SELECT agency_id FROM agency ORDER BY agency_id')
-        .all() as Array<{ agency_id: string }>;
+        .all()
+        .map((row) => ({ ...row })) as Array<{ agency_id: string }>;
       assert.deepEqual(ids, [{ agency_id: 'published' }]);
     } finally {
       db.close();

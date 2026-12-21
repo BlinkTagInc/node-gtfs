@@ -3,14 +3,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import {
   Kysely,
   MysqlQueryCompiler,
   PostgresQueryCompiler,
-  SqliteDialect,
   type CompiledQuery,
 } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { loadStopsGeoJSONData } from '../../src/geojson/data.ts';
 import { createStopFeatureCollection } from '../../src/geojson/geojson.ts';
 import { importGtfs } from '../../src/operations.ts';
@@ -20,10 +20,10 @@ import {
 } from '../../src/database/sqlite/schema-writer.ts';
 
 test('stop-route associations use bounded, parameterized stop-index lookups and source-scoped trip joins', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -113,7 +113,7 @@ test('stop-route associations use bounded, parameterized stop-index lookups and 
       }
       const plan = sqlite
         .prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
-        .all(query.parameters) as { detail: string }[];
+        .all(...(query.parameters as SQLInputValue[])) as { detail: string }[];
       const details = plan.map((row) => row.detail).join('\n');
       assert.match(details, /SEARCH stop_times USING INDEX .*\(stop_id=\?\)/);
       assert.match(
@@ -167,10 +167,10 @@ test('stop-route lookups stay indexed with sampled statistics from a Schedule im
   for (const [filename, contents] of Object.entries(files)) {
     await writeFile(path.join(directory, filename), contents);
   }
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -213,7 +213,7 @@ test('stop-route lookups stay indexed with sampled statistics from a Schedule im
     for (const query of associations) {
       const plan = sqlite
         .prepare(`EXPLAIN QUERY PLAN ${query.sql}`)
-        .all(query.parameters) as { detail: string }[];
+        .all(...(query.parameters as SQLInputValue[])) as { detail: string }[];
       const details = plan.map((row) => row.detail).join('\n');
       assert.match(details, /SEARCH stop_times USING INDEX .*\(stop_id=\?\)/);
       assert.doesNotMatch(
@@ -227,10 +227,10 @@ test('stop-route lookups stay indexed with sampled statistics from a Schedule im
 });
 
 test('whole-source stop associations exclude dangling references and preserve source scope', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -249,7 +249,7 @@ test('whole-source stop associations exclude dangling references and preserve so
         ['trip', `${sourceId}-route`, 'shared'],
         ['other', `${sourceId}-other`, 'shared'],
         ['orphan', `${sourceId}-orphan`, 'missing'],
-      ]) {
+      ] as const) {
         sqlite
           .prepare(
             'insert into routes(source_id,route_id,route_type) values (?,?,3)',
@@ -338,10 +338,10 @@ test('whole-source stop associations exclude dangling references and preserve so
 });
 
 test('whole-source parent associations match filtered reads for direct station routes, platform unions and invalid hierarchies', async (t) => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -477,10 +477,10 @@ test('whole-source parent associations match filtered reads for direct station r
 });
 
 test('filtered parent routes include unselected siblings in bounded indexed batches', async (t) => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -573,7 +573,7 @@ test('filtered parent routes include unselected siblings in bounded indexed batc
     assert.equal(query.sql.includes(unusualId), false);
     const plan = sqlite
       .prepare(`explain query plan ${query.sql}`)
-      .all(query.parameters) as { detail: string }[];
+      .all(...(query.parameters as SQLInputValue[])) as { detail: string }[];
     const details = plan.map((row) => row.detail).join('\n');
     assert.match(details, /SEARCH stop_times USING INDEX .*\(stop_id=\?\)/);
     assert.doesNotMatch(

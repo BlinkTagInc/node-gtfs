@@ -1,6 +1,7 @@
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import type { GtfsDatabase } from '../../src/schema/database.ts';
 import { databaseContract } from '../helpers/database-contract.ts';
 import { verifyNullableProperties } from './cases/nullable-properties.ts';
@@ -12,9 +13,9 @@ databaseContract(
   },
 );
 test('native SQLite property: nullable predicates match an independent row filter', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const db = new Kysely<GtfsDatabase>({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
   });
   try {
     await verifyNullableProperties(db, sqlite);

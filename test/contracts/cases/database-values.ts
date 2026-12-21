@@ -223,11 +223,9 @@ async function verifyRepositoryValueProjections({
 }
 async function verifyRealtimeExpirationBoundaries({
   db,
-  dialect,
 }: DatabaseConformanceContext): Promise<void> {
   await createKyselyGtfsTables({
     database: db,
-    dialect,
     mode: 'ensure',
     extensions: ['gtfs-realtime'],
   });
@@ -291,7 +289,6 @@ async function verifyRealtimeExpirationBoundaries({
 }
 async function verifyPortableKeysAndSchema({
   db,
-  dialect,
 }: DatabaseConformanceContext): Promise<void> {
   const dynamicDb = db as unknown as Kysely<
     Record<string, Record<string, unknown>>
@@ -305,7 +302,6 @@ async function verifyPortableKeysAndSchema({
   }
   const inspection = await inspectKyselyGtfsSchema({
     database: db,
-    dialect,
   });
   assert.ok(inspection.compatible);
 }

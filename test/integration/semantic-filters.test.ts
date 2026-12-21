@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sql } from 'kysely';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
 import { Gtfs, GtfsErrorCode, isGtfsError } from '../../src/index.ts';
 import { resolveQueryWhere } from '../../src/query/equality.ts';
 import { compileRepositoryFilters } from '../../src/query/filters.ts';
@@ -219,12 +220,8 @@ test('equality and semantic filters reject invalid values with structured query 
 });
 
 test('public semantic filters validate before SQL and accept valid boundary values', async (t) => {
-  let statements = 0;
-  const sqlite = new Database(':memory:', {
-    verbose() {
-      statements += 1;
-    },
-  });
+  const sqlite = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(sqlite);
   const gtfs = new Gtfs({
     database: { client: sqlite },
     extensions: ['gtfs-realtime'],
@@ -242,11 +239,11 @@ test('public semantic filters validate before SQL and accept valid boundary valu
     () => gtfs.realtime.alerts.where({ communicationActiveAt: -1 }).all(),
     () => gtfs.realtime.alerts.where({ impactActiveAt: 0.5 }).first(),
   ]) {
-    statements = 0;
+    statements.length = 0;
     await assert.rejects(async () => terminal(), {
       code: GtfsErrorCode.QUERY_INVALID,
     });
-    assert.equal(statements, 0);
+    assert.equal(statements.length, 0);
   }
   // Keep valid edge values alongside rejections so stricter checks stay precise.
   assert.deepEqual(

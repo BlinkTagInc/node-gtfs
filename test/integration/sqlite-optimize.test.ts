@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely } from 'kysely';
+import { recordSqliteStatements } from '../helpers/sqlite.ts';
+import { runSyncSqliteTransaction } from '../../src/database/sqlite/transaction.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { compileTable } from '../../src/schema/compile-table.ts';
 import { defineGtfsTable } from '../../src/schema/define-table.ts';
 import { createGtfsStoragePlan } from '../../src/database/storage/plan.ts';
@@ -33,12 +36,10 @@ const table = compileTable(
 for (const adapter of ['native', 'kysely'] as const) {
   for (const mode of ['ensure', 'recreate'] as const) {
     test(`${adapter} SQLite ${mode} optimizes once after all indexes and populates planning statistics`, async (t) => {
-      const statements: string[] = [];
-      const native = new Database(':memory:', {
-        verbose: (statement) => statements.push(String(statement)),
-      });
+      const native = new DatabaseSync(':memory:');
+      const statements = recordSqliteStatements(native);
       const database = new Kysely({
-        dialect: new SqliteDialect({ database: native }),
+        dialect: createSqliteDialect(native),
       });
       t.after(() => database.destroy());
       const plan = createGtfsStoragePlan({
@@ -54,11 +55,11 @@ for (const adapter of ['native', 'kysely'] as const) {
       const insert = native.prepare(
         'INSERT INTO optimization_fixture (source_id, id, category) VALUES (?, ?, ?)',
       );
-      native.transaction(() => {
+      runSyncSqliteTransaction(native, () => {
         for (let index = 0; index < 100; index += 1) {
           insert.run('source', String(index), String(index % 5));
         }
-      })();
+      });
       statements.length = 0;
       const applyIndexes = (options = plan) =>
         adapter === 'native'
@@ -83,8 +84,8 @@ for (const adapter of ['native', 'kysely'] as const) {
       }
       const stats = native
         .prepare('SELECT idx FROM sqlite_stat1 WHERE tbl = ?')
-        .pluck()
-        .all(table.tableName);
+        .all(table.tableName)
+        .map((row) => row.idx);
       assert.ok(stats.includes('idx_optimization_fixture_category'));
       assert.ok(stats.includes('idx_optimization_fixture_category_id'));
       for (const nextMode of ['ensure', 'validate'] as const) {
@@ -100,12 +101,10 @@ for (const adapter of ['native', 'kysely'] as const) {
 }
 
 test('Kysely SQLite optimization stays inside the caller transaction and is skipped on index failure', async (t) => {
-  const statements: string[] = [];
-  const native = new Database(':memory:', {
-    verbose: (statement) => statements.push(String(statement)),
-  });
+  const native = new DatabaseSync(':memory:');
+  const statements = recordSqliteStatements(native);
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: native }),
+    dialect: createSqliteDialect(native),
   });
   t.after(() => database.destroy());
   const plan = createGtfsStoragePlan({ dialect: 'sqlite', tables: [table] });
@@ -114,7 +113,7 @@ test('Kysely SQLite optimization stays inside the caller transaction and is skip
   await assert.rejects(
     database.transaction().execute(async (transaction) => {
       await applyKyselyGtfsIndexPlan(transaction, plan);
-      assert.equal(native.inTransaction, true);
+      assert.equal(native.isTransaction, true);
       assert.equal(
         statements.filter((statement) => statement === 'PRAGMA optimize')
           .length,

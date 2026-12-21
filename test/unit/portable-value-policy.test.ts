@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { Gtfs } from '../../src/instance.ts';
 import { importGtfs } from '../../src/operations.ts';
 import { digestGtfsCanonicalKey } from '../../src/database/storage/key.ts';
@@ -18,7 +18,7 @@ describe('portable scalar and collation policy', () => {
     assert.equal(foldGtfsText('Å'), foldGtfsText('A\u030A'));
   });
   it('uses exact binary equality, uniqueness, and ordering in SQLite', () => {
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       createSqliteGtfsTables({ database: db, mode: 'recreate' });
       const insert = db.prepare(`INSERT INTO agency
@@ -29,7 +29,8 @@ describe('portable scalar and collation policy', () => {
       insert.run('a', 'Uppercase', digestGtfsCanonicalKey(['test', 'a']));
       const ids = db
         .prepare('SELECT agency_id FROM agency ORDER BY agency_id')
-        .all() as Array<{
+        .all()
+        .map((row) => ({ ...row })) as Array<{
         agency_id: string;
       }>;
       assert.deepEqual(ids, [{ agency_id: 'A' }, { agency_id: 'a' }]);
@@ -54,7 +55,7 @@ describe('portable scalar and collation policy', () => {
   });
   it('round-trips exact minor units and populates hidden fold shadows', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-values-'));
-    const db = new Database(':memory:');
+    const db = new DatabaseSync(':memory:');
     try {
       await Promise.all([
         writeFile(
@@ -92,11 +93,13 @@ describe('portable scalar and collation policy', () => {
         ],
         reporting: { level: 'silent' },
       });
-      const storedFare = db
-        .prepare(
-          'SELECT TYPEOF(price) AS type, CAST(price AS TEXT) AS price FROM fare_attributes',
-        )
-        .get() as {
+      const storedFare = {
+        ...db
+          .prepare(
+            'SELECT TYPEOF(price) AS type, CAST(price AS TEXT) AS price FROM fare_attributes',
+          )
+          .get(),
+      } as {
         type: string;
         price: string;
       };

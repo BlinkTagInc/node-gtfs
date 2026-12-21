@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import Database from 'better-sqlite3';
-import { Kysely, SqliteDialect, type CompiledQuery } from 'kysely';
+import { DatabaseSync } from 'node:sqlite';
+import { Kysely, type CompiledQuery } from 'kysely';
+import { runSyncSqliteTransaction } from '../../src/database/sqlite/transaction.ts';
+import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { createGtfsGeoJSON } from '../../src/geojson/geojson.ts';
 import { loadStopsGeoJSONData } from '../../src/geojson/data.ts';
 import { createSqliteGtfsTables } from '../../src/database/sqlite/schema-writer.ts';
@@ -52,10 +54,10 @@ test('useParentStation rejects non-booleans and non-stop methods before SQL', as
 });
 
 test('parent-station lookups stay source-scoped and batched beyond SQLite parameter limits', async () => {
-  const sqlite = new Database(':memory:');
+  const sqlite = new DatabaseSync(':memory:');
   const queries: CompiledQuery[] = [];
   const database = new Kysely({
-    dialect: new SqliteDialect({ database: sqlite }),
+    dialect: createSqliteDialect(sqlite),
     log(event) {
       if (event.level === 'query') {
         queries.push(event.query);
@@ -68,7 +70,7 @@ test('parent-station lookups stay source-scoped and batched beyond SQLite parame
       'insert into stops(source_id,stop_id,location_type,parent_station,stop_lat,stop_lon,stop_name) values (?,?,?,?,?,?,?)',
     );
     const count = 1001;
-    sqlite.transaction(() => {
+    runSyncSqliteTransaction(sqlite, () => {
       for (const source of ['alpha', 'beta']) {
         for (let index = 0; index < count; index += 1) {
           const id = String(index).padStart(4, '0');
@@ -84,7 +86,7 @@ test('parent-station lookups stay source-scoped and batched beyond SQLite parame
           insert.run(source, id, 0, `station-${id}`, 1, 1, 'Child');
         }
       }
-    })();
+    });
     const data = await loadStopsGeoJSONData({
       database,
       dialect: 'sqlite',
