@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.0.0-beta.5] - 2026-12-20
+
 ### Changed
 
 - Use the built-in `node:sqlite` module for SQLite databases and Schedule import storage. The SQLite helpers and `database.client` use `DatabaseSync`.
@@ -1462,7 +1464,8 @@ Or, you use async/await:
       }
     }
 
-[Unreleased]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.4...main
+[Unreleased]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.5...main
+[5.0.0-beta.5]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.4...5.0.0-beta.5
 [5.0.0-beta.4]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.3...5.0.0-beta.4
 [5.0.0-beta.3]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.2...5.0.0-beta.3
 [5.0.0-beta.2]: https://github.com/BlinkTagInc/node-gtfs/compare/5.0.0-beta.1...5.0.0-beta.2
