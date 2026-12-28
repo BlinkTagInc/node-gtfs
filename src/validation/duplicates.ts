@@ -4,7 +4,10 @@ import {
   GtfsValidationNoticeCode,
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
-import { encodeGtfsCanonicalKey } from '../database/storage/key.ts';
+import {
+  encodeGtfsCanonicalKey,
+  omitsGtfsPrimaryKey,
+} from '../database/storage/key.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
@@ -54,6 +57,9 @@ export function validateGtfsDuplicateKeys({
 
   const notices: GtfsValidationNotice[] = [];
   for (const { row, position } of source.records) {
+    if (omitsGtfsPrimaryKey(table, row)) {
+      continue;
+    }
     const key = encodeRowPrimaryKey(row, table);
     const firstPosition = primaryKeys.register(key, position);
     if (firstPosition === undefined) {

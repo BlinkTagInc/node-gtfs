@@ -25,6 +25,7 @@ export interface GtfsDomainTableInput<
   readonly tableName: string;
   readonly presence: GtfsPresence;
   readonly primaryKey?: readonly Extract<keyof Fields, string>[];
+  readonly primaryKeyOptional?: boolean;
   readonly fields: Fields;
   readonly constraints?: readonly GtfsSemanticConstraint[];
 }
@@ -156,6 +157,7 @@ export function defineGtfsDomainTable<
       'tableName',
       'presence',
       'primaryKey',
+      'primaryKeyOptional',
       'fields',
       'constraints',
     ],

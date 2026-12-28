@@ -25,6 +25,7 @@ test('canonical definitions contain semantic metadata and every managed table ha
     'specification',
     'presence',
     'primaryKey',
+    'primaryKeyOptional',
     'fields',
     'constraints',
   ]);
