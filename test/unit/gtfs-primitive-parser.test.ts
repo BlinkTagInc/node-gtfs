@@ -82,6 +82,12 @@ const cases: readonly {
   { field: 'real', input: '1e309', reason: 'invalid-real' },
   { field: 'date', input: '20240229', expected: 20240229 },
   { field: 'date', input: '2024-02-29', expected: 20240229 },
+  { field: 'date', input: '20000229', expected: 20000229 },
+  { field: 'date', input: '19000229', reason: 'invalid-date' },
+  { field: 'date', input: '20240230', reason: 'invalid-date' },
+  { field: 'date', input: '2023-02-29', reason: 'invalid-date' },
+  { field: 'date', input: '20241301', reason: 'invalid-date' },
+  { field: 'date', input: '20240400', reason: 'invalid-date' },
   { field: 'date', input: '2024/02/29', reason: 'invalid-date' },
   { field: 'date', input: '2024022', reason: 'invalid-date' },
   {

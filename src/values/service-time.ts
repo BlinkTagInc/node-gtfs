@@ -58,26 +58,9 @@ export function parseGtfsTime(
   };
 }
 
-export function getServiceDateWeekday(date: number): string {
-  const DAYS_OF_WEEK = [
-    'sunday',
-    'monday',
-    'tuesday',
-    'wednesday',
-    'thursday',
-    'friday',
-    'saturday',
-  ] as const;
-
+export function parseGtfsDate(date: number): Date | null {
   if (!Number.isInteger(date) || date.toString().length !== 8) {
-    throw new GtfsError(
-      `Invalid GTFS service date ${JSON.stringify(date)}; expected a valid date in YYYYMMDD format`,
-      {
-        code: GtfsErrorCode.INVALID_DATE,
-        category: GtfsErrorCategory.VALIDATION,
-        details: { value: date },
-      },
-    );
+    return null;
   }
 
   const year = Math.floor(date / 10000);
@@ -91,6 +74,24 @@ export function getServiceDateWeekday(date: number): string {
     dateObj.getUTCMonth() !== month - 1 ||
     dateObj.getUTCDate() !== day
   ) {
+    return null;
+  }
+  return dateObj;
+}
+
+export function getServiceDateWeekday(date: number): string {
+  const DAYS_OF_WEEK = [
+    'sunday',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+    'saturday',
+  ] as const;
+
+  const dateObj = parseGtfsDate(date);
+  if (dateObj === null) {
     throw new GtfsError(
       `Invalid GTFS service date ${JSON.stringify(date)}; expected a valid date in YYYYMMDD format`,
       {

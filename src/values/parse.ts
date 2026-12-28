@@ -1,5 +1,5 @@
 import type { CompiledGtfsColumn } from '../schema/compile-table.ts';
-import { parseGtfsTime } from './service-time.ts';
+import { parseGtfsDate, parseGtfsTime } from './service-time.ts';
 import { decimalStringToMinorUnits } from './money.ts';
 
 export type GtfsPrimitiveParseResult =
@@ -63,8 +63,9 @@ export function parseGtfsPrimitiveValue(
 
   if (column.valueKind === 'date') {
     const compact = String(value).replaceAll('-', '');
-    return /^\d{8}$/.test(compact)
-      ? { valid: true, value: Number(compact) }
+    const date = Number(compact);
+    return /^\d{8}$/.test(compact) && parseGtfsDate(date) !== null
+      ? { valid: true, value: date }
       : { valid: false, reason: 'invalid-date' };
   }
 
