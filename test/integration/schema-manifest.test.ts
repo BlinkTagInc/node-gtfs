@@ -558,6 +558,10 @@ describe('GTFS schema manifest', () => {
   });
 
   test('declares exact money and portable nullable-key contracts', () => {
+    assert.equal(gtfsManifest.attributions.allowMultipleEmptyPrimaryKeys, true);
+    assert.equal(gtfsManifest.licenses.allowMultipleEmptyPrimaryKeys, false);
+    assert.equal(gtfsManifest.agency.allowMultipleEmptyPrimaryKeys, false);
+
     assert.deepEqual(gtfsManifest.fare_products.fields.amount!.monetary, {
       currencyField: 'currency',
       publicRepresentation: 'decimal-string',

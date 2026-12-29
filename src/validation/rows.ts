@@ -3,12 +3,13 @@ import {
   GtfsValidationNoticeCode,
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
+import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import type {
   ParsedGtfsSourceFile,
   ValidateGtfsSourceOptions,
 } from './types.ts';
-import { getComparableGtfsValue, isEmptyGtfsValue } from './values.ts';
+import { getComparableGtfsValue } from './values.ts';
 import {
   parseGtfsPrimitiveValue,
   type GtfsPrimitiveParseResult,

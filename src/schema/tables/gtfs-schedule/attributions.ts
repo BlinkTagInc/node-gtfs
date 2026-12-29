@@ -6,7 +6,7 @@ export const attributions = defineGtfsDomainTable({
   specification: 'gtfs-schedule',
   presence: 'optional',
   primaryKey: ['attribution_id'],
-  primaryKeyOptional: true,
+  allowMultipleEmptyPrimaryKeys: true,
   fields: {
     attribution_id: { kind: 'id' },
     agency_id: {

@@ -13,8 +13,8 @@ import type {
 import { getStorageKeyColumnNames } from '../../../schema/compile-table.ts';
 import {
   encodeGtfsCanonicalKey,
-  omitsGtfsPrimaryKey,
-} from '../../../database/storage/key.ts';
+  shouldSkipGtfsDuplicateCheck,
+} from '../../../values/key.ts';
 import type { GtfsValidationSourceRecord } from '../../../validation/types.ts';
 import { createGtfsWorkingBatches } from './batches.ts';
 import { createGtfsValidationKeyStore } from './key-store.ts';
@@ -142,7 +142,10 @@ export async function createGtfsWorkingStore() {
         const storageKeys = keyTracker(table.filename, 'storage');
         return (ordinal: number, record: NormalizedImportRecord) => {
           records.assertNextOrdinal(table.filename, ordinal);
-          if (keyFields.length > 0 && !omitsGtfsPrimaryKey(table, record.row)) {
+          if (
+            keyFields.length > 0 &&
+            !shouldSkipGtfsDuplicateCheck(table, record.row)
+          ) {
             const firstPosition = storageKeys.register(
               encodeGtfsCanonicalKey(
                 keyFields.map((field) => record.row[field] ?? null),

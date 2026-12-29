@@ -18,6 +18,11 @@ export function validateStorageKeyDefinition(
       : definition.storageKey;
   const keyStrategy = definition.keyStrategy;
 
+  if (definition.allowMultipleEmptyPrimaryKeys && keyStrategy !== 'canonical') {
+    throw new Error(
+      `Invalid GTFS table ${tableName}: allowMultipleEmptyPrimaryKeys requires the canonical key strategy`,
+    );
+  }
   if (keyStrategy === 'canonical' && !definition.primaryKey?.length) {
     throw new Error(
       `Invalid GTFS table ${tableName}: a canonical key strategy requires a primary key`,

@@ -4,13 +4,14 @@ import {
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
 import { encodeRowPrimaryKey } from './duplicates.ts';
+import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
   ParsedGtfsSourceFile,
   ValidateGtfsSourceOptions,
 } from './types.ts';
-import { isEmptyGtfsValue, matchesGtfsRowCondition } from './values.ts';
+import { matchesGtfsRowCondition } from './values.ts';
 
 function getValidationTable(
   tablesByFilename: ReadonlyMap<string, FileBackedCompiledGtfsTable>,

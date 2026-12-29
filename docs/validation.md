@@ -84,9 +84,14 @@ silent in off mode; explicitly discarding or rejecting them produces a notice.
 Set `validation.onDuplicateKey` to `"keep-first"` to retain the first row for
 each key and report later duplicates. The default is `"reject"`.
 
-This concerns duplicate **keys**, not only byte-for-byte identical rows. Two
-records with the same key and different values are duplicates too. Empty key
-components participate in duplicate detection.
+Rows with the same key are duplicates even when other values differ. Empty
+key fields count toward the match. For example, two rows in `licenses.txt`
+with an empty `licensed_table_name` both define the feed-wide default.
+
+In `attributions.txt`, node-GTFS keeps every row with a blank or omitted
+`attribution_id`. Repeated nonempty IDs within the same source follow
+`onDuplicateKey`. You can check this exception in
+`gtfsManifest.attributions.allowMultipleEmptyPrimaryKeys`.
 
 ```json
 {

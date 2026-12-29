@@ -25,7 +25,7 @@ test('canonical definitions contain semantic metadata and every managed table ha
     'specification',
     'presence',
     'primaryKey',
-    'primaryKeyOptional',
+    'allowMultipleEmptyPrimaryKeys',
     'fields',
     'constraints',
   ]);
@@ -124,6 +124,7 @@ test('domain definitions and value parsing do not load database, CLI, or reporti
   const entrypoints = [
     'src/schema/domain-table.ts',
     'src/schema/tables/index.ts',
+    'src/values/key.ts',
     'src/values/parse.ts',
     'src/values/normalize-row.ts',
   ];

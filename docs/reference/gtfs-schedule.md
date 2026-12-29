@@ -96,7 +96,7 @@ Repository: `gtfs.schedule.attributions`. Database table: `attributions`.
 
 File: `attributions.txt` (optional).
 
-Primary key: `attribution_id`.
+Primary key: `attribution_id` (optional).
 
 ### Fields
 

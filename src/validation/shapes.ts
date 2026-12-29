@@ -4,12 +4,12 @@ import {
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
 import type { GtfsPrimitiveParseResult } from '../values/parse.ts';
+import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import type {
   GtfsValidationSourceRecord,
   ValidateGtfsSourceOptions,
 } from './types.ts';
-import { isEmptyGtfsValue } from './values.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 
 const INHERIT_PICKUP = 1;

@@ -3,6 +3,12 @@ import { writeFile } from 'node:fs/promises';
 
 export const portableKeyFixtures = [
   {
+    table: 'licenses',
+    filename: 'licenses.txt',
+    header: 'licensed_table_name,license_spdx_id',
+    row: ',CC-BY-4.0',
+  },
+  {
     table: 'fare_products',
     filename: 'fare_products.txt',
     header: 'fare_product_id,rider_category_id,fare_media_id,amount,currency',

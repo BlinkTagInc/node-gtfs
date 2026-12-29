@@ -145,10 +145,10 @@ interface GtfsTableMetadata<Fields extends GtfsFields> {
   /** Fields identified as the primary key by the governing specification. */
   readonly primaryKey?: readonly Extract<keyof Fields, string>[];
   /**
-   * Rows may omit the whole primary key. Such rows are never duplicates. Needs
-   * the canonical key strategy.
+   * Allow multiple rows with all primary key fields empty.
+   * Requires the canonical key strategy.
    */
-  readonly primaryKeyOptional?: boolean;
+  readonly allowMultipleEmptyPrimaryKeys?: boolean;
   /** Effective node-GTFS identity, including source provenance. */
   readonly storageKey?:
     readonly ['source_id', ...Extract<keyof Fields, string>[]] | null;
@@ -189,7 +189,7 @@ function validateDefinition<Fields extends GtfsFields>(
       'tableName',
       'presence',
       'primaryKey',
-      'primaryKeyOptional',
+      'allowMultipleEmptyPrimaryKeys',
       'storageKey',
       'keyStrategy',
       'indexes',

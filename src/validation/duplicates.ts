@@ -6,15 +6,15 @@ import {
 } from '../diagnostics/errors.ts';
 import {
   encodeGtfsCanonicalKey,
-  omitsGtfsPrimaryKey,
-} from '../database/storage/key.ts';
+  shouldSkipGtfsDuplicateCheck,
+} from '../values/key.ts';
+import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
   ParsedGtfsSourceFile,
   ValidateGtfsSourceOptions,
 } from './types.ts';
-import { isEmptyGtfsValue } from './values.ts';
 import type { GtfsValidationKeyTracker } from '../schedule/import/staging/key-store.ts';
 
 export function encodeRowPrimaryKey(
@@ -57,7 +57,7 @@ export function validateGtfsDuplicateKeys({
 
   const notices: GtfsValidationNotice[] = [];
   for (const { row, position } of source.records) {
-    if (omitsGtfsPrimaryKey(table, row)) {
+    if (shouldSkipGtfsDuplicateCheck(table, row)) {
       continue;
     }
     const key = encodeRowPrimaryKey(row, table);

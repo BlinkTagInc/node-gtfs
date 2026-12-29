@@ -9,15 +9,30 @@ import { createSqliteDialect } from '../../src/database/sqlite/dialect.ts';
 import { importGtfs } from '../../src/operations.ts';
 import { describe, it } from 'node:test';
 import { Gtfs } from '../../src/instance.ts';
+import { digestGtfsCanonicalKey } from '../../src/database/storage/key.ts';
 import {
-  digestGtfsCanonicalKey,
   encodeGtfsCanonicalKey,
-} from '../../src/database/storage/key.ts';
+  shouldSkipGtfsDuplicateCheck,
+} from '../../src/values/key.ts';
+import { compiledTableRegistry } from '../../src/schema/table-registry.ts';
 import {
   portableKeyFixtures,
   writePortableKeyFixture,
 } from '../helpers/portable-key-fixture.ts';
 describe('canonical nullable storage keys:', () => {
+  it('skips an opted-in composite key only when every component is empty', () => {
+    const table = {
+      ...compiledTableRegistry.fareTransferRules,
+      allowMultipleEmptyPrimaryKeys: true,
+    };
+    const row = { from_leg_group_id: '', to_leg_group_id: null };
+    assert.equal(shouldSkipGtfsDuplicateCheck(table, row), true);
+    assert.equal(
+      shouldSkipGtfsDuplicateCheck(table, { ...row, transfer_count: 1 }),
+      false,
+    );
+  });
+
   it('uses collision-safe tags and preserves null, empty, text, and numeric distinctions', () => {
     const inputs = [
       [null],

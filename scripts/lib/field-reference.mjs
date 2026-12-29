@@ -102,7 +102,7 @@ function renderTable(table) {
     );
   }
   lines.push(
-    `Primary key: ${table.primaryKey.map(code).join(', ') || 'none'}.`,
+    `Primary key: ${table.primaryKey.map(code).join(', ') || 'none'}${table.allowMultipleEmptyPrimaryKeys ? ' (optional)' : ''}.`,
     '',
   );
   if (table.filename === 'licenses.txt') {

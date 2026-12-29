@@ -125,6 +125,11 @@ incompatible columns. For disposable GTFS data, recreate and reimport only
 after confirming you can discard **all** data in enabled tables. See
 [table management](databases.md#manage-tables).
 
+If `attributions` reports `incompatibleStorageKey` after upgrading from an
+earlier v5 beta, check whether `_node_gtfs_key` still requires a value.
+To keep the existing database intact, import all sources into a new database
+and verify it before switching over.
+
 `GTFS_DATABASE_OPEN_FAILED` can indicate an invalid path, missing parent
 directory, or insufficient permissions. PostgreSQL/MySQL connection failures
 also require checking the server, database name, and credentials.

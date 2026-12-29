@@ -11,7 +11,7 @@ import type { GtfsPrimitiveParseResult } from '../../values/parse.ts';
 import type { ValidateGtfsSourceOptions } from '../../validation/types.ts';
 import type { GtfsWorkingStore } from './staging/store.ts';
 import type { GtfsShapeRequirements } from '../../validation/shapes.ts';
-import { isEmptyGtfsValue } from '../../validation/values.ts';
+import { isEmptyGtfsValue } from '../../values/empty.ts';
 import { getStorageKeyColumnNames } from '../../schema/compile-table.ts';
 import { createValidationNotice } from '../../validation/notice.ts';
 import {

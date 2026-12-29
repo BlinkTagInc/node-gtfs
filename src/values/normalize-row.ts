@@ -1,3 +1,4 @@
+import { isEmptyGtfsValue } from './empty.ts';
 import {
   getServiceDaySecondsFieldName,
   type CompiledGtfsColumn,
@@ -167,7 +168,7 @@ export function normalizeGtfsRecord(
 
   for (const { column, serviceTimeColumnName } of plan.columns) {
     let value = record[column.name];
-    if (value === '' || value === undefined || value === null) {
+    if (isEmptyGtfsValue(value)) {
       value = column.defaultValue;
       if (value === undefined || value === null) {
         row[column.name] = null;

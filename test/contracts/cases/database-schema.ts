@@ -17,6 +17,7 @@ import {
 import type { ConformanceDatabase } from './database-types.ts';
 
 type SchemaDriftKind =
+  | 'required-attribution-key'
   | 'missing-storage-key'
   | 'wrong-storage-key'
   | 'wrong-index-columns'
@@ -38,6 +39,12 @@ interface SchemaDriftCase {
   readonly verify: (issue: GtfsTableSchemaIssue) => void;
 }
 const schemaDriftCases: readonly SchemaDriftCase[] = [
+  {
+    name: 'attributions requires a non-null storage key',
+    kind: 'required-attribution-key',
+    tableName: 'attributions',
+    verify: (issue) => assert.equal(issue.incompatibleStorageKey, true),
+  },
   ...(['missing-storage-key', 'wrong-storage-key'] as const).map((kind) => ({
     name: kind,
     kind,
@@ -195,6 +202,22 @@ async function applySchemaDrift(
   dialect: GtfsDatabaseDialect,
   kind: SchemaDriftKind,
 ): Promise<void> {
+  if (kind === 'required-attribution-key') {
+    if (dialect === 'sqlite') {
+      await rebuildSqliteTable(db, 'attributions', (statement) =>
+        replaceSqlPattern(statement, /"_node_gtfs_key" text/iu, '$& NOT NULL'),
+      );
+    } else if (dialect === 'postgres') {
+      await sql`alter table attributions alter column _node_gtfs_key set not null`.execute(
+        db,
+      );
+    } else {
+      await sql`alter table attributions modify column _node_gtfs_key varchar(64) not null`.execute(
+        db,
+      );
+    }
+    return;
+  }
   if (kind === 'wrong-check' || kind === 'missing-check') {
     if (dialect === 'sqlite') {
       await rebuildSqliteTable(db, 'notice_assignments', (statement) =>
@@ -441,6 +464,7 @@ export async function verifySchemaDriftMatrix(
         );
         const repositories: Record<string, TestRepository> = {
           agency: gtfs.schedule.agency,
+          attributions: gtfs.schedule.attributions,
           routes: gtfs.schedule.routes,
           notice_assignments: gtfs.schedule.noticeAssignments,
           transfers: gtfs.schedule.transfers,
@@ -465,6 +489,7 @@ export async function verifySchemaDriftMatrix(
         expectOnlySchemaDrift(issue, driftCase.kind);
         driftCase.verify(issue);
         if (
+          driftCase.kind === 'required-attribution-key' ||
           driftCase.kind === 'wrong-check' ||
           driftCase.kind === 'missing-check'
         ) {

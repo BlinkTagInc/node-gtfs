@@ -241,9 +241,19 @@ function sameColumns(
 }
 
 function isStorageKeyCompatible(
-  key: GtfsStoragePlan['tables'][number]['key'],
+  tablePlan: GtfsStoragePlan['tables'][number],
+  table: GtfsPhysicalTableMetadata,
   indexes: readonly GtfsPhysicalIndexMetadata[],
 ): boolean {
+  const { key } = tablePlan;
+  if (
+    tablePlan.table.allowMultipleEmptyPrimaryKeys &&
+    table.columns.some(
+      (column) => key.columns.includes(column.name) && !column.nullable,
+    )
+  ) {
+    return false;
+  }
   return (
     key.kind === 'none' ||
     indexes.some(
@@ -341,7 +351,7 @@ export function compareGtfsStoragePlan(
     const incompatibleStorageKey =
       validateStorage &&
       table !== undefined &&
-      !isStorageKeyCompatible(tablePlan.key, physicalIndexes);
+      !isStorageKeyCompatible(tablePlan, table, physicalIndexes);
     const { missingIndexes, incompatibleIndexes } = compareTableIndexes({
       dialect: plan.dialect,
       tablePlan,

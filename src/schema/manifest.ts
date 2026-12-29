@@ -23,6 +23,8 @@ export interface GtfsManifestEntry {
   readonly presence: GtfsPresence;
   /** Fields identified as the primary key by the governing specification. */
   readonly primaryKey: readonly string[];
+  /** Whether rows with all primary key fields empty bypass duplicate checks. */
+  readonly allowMultipleEmptyPrimaryKeys: boolean;
   /** Effective node-GTFS identity, including source provenance. */
   readonly storageKey: readonly string[] | null;
   /** Portable strategy used to enforce `storageKey`. */
@@ -85,6 +87,7 @@ function toManifestEntry(table: GtfsTableDefinition): GtfsManifestEntry {
     specification: table.specification,
     presence: table.presence,
     primaryKey: table.primaryKey,
+    allowMultipleEmptyPrimaryKeys: table.allowMultipleEmptyPrimaryKeys ?? false,
     storageKey: table.storageKey,
     keyStrategy: table.keyStrategy,
     fields: table.fields,

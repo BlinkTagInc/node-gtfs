@@ -3,17 +3,14 @@ import {
   GtfsValidationNoticeCode,
   type GtfsValidationNotice,
 } from '../diagnostics/errors.ts';
+import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
   ParsedGtfsSourceFile,
   ValidateGtfsSourceOptions,
 } from './types.ts';
-import {
-  getComparableGtfsValue,
-  isEmptyGtfsValue,
-  matchesGtfsRowCondition,
-} from './values.ts';
+import { getComparableGtfsValue, matchesGtfsRowCondition } from './values.ts';
 
 export function validateGtfsSemanticConstraints({
   options,

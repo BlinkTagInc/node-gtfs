@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as fc from 'fast-check';
-import {
-  digestGtfsCanonicalKey,
-  encodeGtfsCanonicalKey,
-} from '../../src/database/storage/key.ts';
+import { digestGtfsCanonicalKey } from '../../src/database/storage/key.ts';
+import { encodeGtfsCanonicalKey } from '../../src/values/key.ts';
 import { propertyOptions } from '../helpers/property-options.ts';
 
 const text = fc.oneof(

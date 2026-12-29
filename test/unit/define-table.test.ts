@@ -93,6 +93,32 @@ for (const { name, overrides, message } of [
     message: 'id presence condition references unknown field missing',
   },
   {
+    name: 'optional primary key with columns strategy',
+    overrides: { allowMultipleEmptyPrimaryKeys: true },
+    message:
+      'allowMultipleEmptyPrimaryKeys requires the canonical key strategy',
+  },
+  {
+    name: 'optional primary key with none strategy',
+    overrides: {
+      allowMultipleEmptyPrimaryKeys: true,
+      primaryKey: [],
+      keyStrategy: 'none',
+      storageKey: null,
+    },
+    message:
+      'allowMultipleEmptyPrimaryKeys requires the canonical key strategy',
+  },
+  {
+    name: 'optional primary key without fields',
+    overrides: {
+      allowMultipleEmptyPrimaryKeys: true,
+      primaryKey: [],
+      keyStrategy: 'canonical',
+    },
+    message: 'a canonical key strategy requires a primary key',
+  },
+  {
     name: 'canonical key without primary key',
     overrides: { primaryKey: [], keyStrategy: 'canonical' },
     message: 'a canonical key strategy requires a primary key',

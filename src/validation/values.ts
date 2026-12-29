@@ -2,12 +2,6 @@ import type { CompiledGtfsColumn } from '../schema/compile-table.ts';
 import type { GtfsRowCondition } from '../schema/define-table.ts';
 import { parseGtfsTimeToServiceDaySeconds } from '../values/service-time.ts';
 
-export function isEmptyGtfsValue(
-  value: unknown,
-): value is '' | null | undefined {
-  return value === '' || value === null || value === undefined;
-}
-
 export function matchesGtfsRowCondition(
   row: Readonly<Record<string, string>>,
   condition: GtfsRowCondition,

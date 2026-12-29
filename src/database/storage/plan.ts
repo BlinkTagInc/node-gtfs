@@ -294,7 +294,7 @@ function createTableKeyPlan(
       name: GTFS_CANONICAL_KEY_COLUMN,
       role: 'canonical-key',
       dataType: 'key-digest',
-      required: true,
+      required: table.allowMultipleEmptyPrimaryKeys !== true,
       binaryCollation: false,
       checks: [
         {
