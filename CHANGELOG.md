@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject impossible calendar dates in GTFS date fields.
 - Keep all attributions when `attribution_id` is blank or omitted. Earlier v5 beta databases need an [updated schema](docs/troubleshooting.md#the-database-is-missing-tables-or-has-an-incompatible-schema).
 
+### Updated
+
+- Dependency updates
+
 ## [5.0.0-beta.5] - 2026-12-20
 
 ### Changed
