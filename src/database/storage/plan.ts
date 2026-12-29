@@ -85,6 +85,13 @@ export interface GtfsStorageIndexPlan {
   readonly prefixLengths: readonly (number | null)[];
 }
 
+export interface GtfsStorageForeignKeyPlan {
+  readonly columns: readonly string[];
+  readonly targetTableName: string;
+  readonly targetColumns: readonly string[];
+  readonly onDelete: 'cascade';
+}
+
 type GtfsStorageKeyPlan =
   | Readonly<{
       kind: 'none';
@@ -105,6 +112,7 @@ export interface GtfsTableStoragePlan {
   readonly physicalKeyStrategy: 'none' | 'columns' | 'canonical' | 'hash';
   readonly key: GtfsStorageKeyPlan;
   readonly indexes: readonly GtfsStorageIndexPlan[];
+  readonly foreignKeys: readonly GtfsStorageForeignKeyPlan[];
 }
 
 export interface GtfsStoragePlan {
@@ -115,6 +123,7 @@ export interface GtfsStoragePlan {
 
 interface GtfsStoragePlanOptions extends GtfsSchemaLifecycleOptions {
   readonly dialect: GtfsDatabaseDialect;
+  readonly foreignKeys?: boolean;
   /** @internal Explicit manifest subset managed by one operation. */
   readonly tables?: readonly CompiledGtfsTable[];
 }
@@ -431,7 +440,91 @@ function createTableStoragePlan(
       columns: Object.freeze([...key.columns]),
     }),
     indexes: Object.freeze(indexes),
+    foreignKeys: Object.freeze([]),
   });
+}
+
+function createForeignKeyPlans(
+  tables: readonly CompiledGtfsTable[],
+  enabled: boolean,
+): ReadonlyMap<string, readonly GtfsStorageForeignKeyPlan[]> {
+  if (!enabled) {
+    return new Map();
+  }
+  const byFilename = new Map(
+    tables
+      .filter(({ filename }) => filename !== null)
+      .map((table) => [table.filename as string, table] as const),
+  );
+  const plans = new Map<string, GtfsStorageForeignKeyPlan[]>();
+  for (const table of tables) {
+    const tablePlans: GtfsStorageForeignKeyPlan[] = [];
+    for (const [sourceField, definition] of Object.entries(table.fields)) {
+      if ((definition.references?.length ?? 0) !== 1) {
+        continue;
+      }
+      for (const reference of definition.references ?? []) {
+        if (
+          reference.when !== undefined ||
+          reference.relationship === 'polymorphic' ||
+          reference.relationship === 'conditional'
+        ) {
+          continue;
+        }
+        const target = byFilename.get(reference.targetFilename);
+        if (target === undefined) {
+          continue;
+        }
+        const primaryKey = target.primaryKey;
+        if (
+          target.keyStrategy !== 'columns' ||
+          primaryKey.some(
+            (field) => target.fields[field]?.presence !== 'required',
+          )
+        ) {
+          continue;
+        }
+        const primaryKeyField = primaryKey[0];
+        const secondaryKeyField = primaryKey[1];
+        if (
+          primaryKey.length === 1 &&
+          primaryKeyField === reference.targetField
+        ) {
+          tablePlans.push({
+            columns: Object.freeze(['source_id', sourceField]),
+            targetTableName: target.tableName,
+            targetColumns: Object.freeze(['source_id', reference.targetField]),
+            onDelete: 'cascade',
+          });
+          continue;
+        }
+        if (
+          primaryKey.length === 2 &&
+          reference.scopeField === primaryKey[0] &&
+          secondaryKeyField === reference.targetField &&
+          reference.scopeField !== undefined &&
+          Object.hasOwn(table.fields, reference.scopeField)
+        ) {
+          tablePlans.push({
+            columns: Object.freeze([
+              'source_id',
+              reference.scopeField,
+              sourceField,
+            ]),
+            targetTableName: target.tableName,
+            targetColumns: Object.freeze([
+              'source_id',
+              reference.scopeField,
+              reference.targetField,
+            ]),
+            onDelete: 'cascade',
+          });
+        }
+      }
+    }
+    plans.set(table.tableName, tablePlans);
+  }
+  return plans;
 }
 
 /** Compiles one immutable physical-storage contract for an operation. */
@@ -454,15 +547,20 @@ export function createGtfsStoragePlan(
     ),
   ]);
 
+  const foreignKeyPlans = createForeignKeyPlans(
+    tables,
+    options.dialect === 'sqlite' && options.foreignKeys === true,
+  );
   return Object.freeze({
     dialect: options.dialect,
     mode: options.mode ?? 'ensure',
     tables: Object.freeze(
-      tables.map((table) =>
-        createTableStoragePlan(table, {
+      tables.map((table) => ({
+        ...createTableStoragePlan(table, {
           dialect: options.dialect,
         }),
-      ),
+        foreignKeys: Object.freeze(foreignKeyPlans.get(table.tableName) ?? []),
+      })),
     ),
   });
 }

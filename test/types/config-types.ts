@@ -65,22 +65,28 @@ type _PolicyValuesAreFinal = [
   Assert<Equal<GtfsReportingLevel, 'silent' | 'error' | 'warn' | 'info'>>,
 ];
 type _OwnedSqliteKeys = Assert<
-  Equal<keyof GtfsOwnedSqliteDatabaseConfig, 'client' | 'durability' | 'path'>
+  Equal<
+    keyof GtfsOwnedSqliteDatabaseConfig,
+    'client' | 'durability' | 'foreignKeys' | 'path'
+  >
 >;
 type _NativeSqliteKeys = Assert<
   Equal<
     keyof GtfsBorrowedNativeSqliteDatabaseConfig,
-    'client' | 'durability' | 'path'
+    'client' | 'durability' | 'foreignKeys' | 'path'
   >
 >;
 type _KyselyDatabaseKeys = Assert<
   Equal<
     keyof GtfsBorrowedKyselyDatabaseConfig,
-    'client' | 'durability' | 'path'
+    'client' | 'durability' | 'foreignKeys' | 'path'
   >
 >;
 type _DatabaseUnionKeys = Assert<
-  Equal<keyof GtfsDatabaseConfig, 'client' | 'durability' | 'path'>
+  Equal<
+    keyof GtfsDatabaseConfig,
+    'client' | 'durability' | 'foreignKeys' | 'path'
+  >
 >;
 type _ReportingKeys = Assert<
   Equal<keyof GtfsReportingConfig, 'level' | 'reporter'>

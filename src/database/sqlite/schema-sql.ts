@@ -79,6 +79,12 @@ export function sqliteTableStatements(
     );
   }
 
+  for (const foreignKey of tablePlan.foreignKeys) {
+    sqlColumnCreateStatements.push(
+      `FOREIGN KEY (${foreignKey.columns.map(quoteSqliteIdentifier).join(', ')}) REFERENCES ${quoteSqliteIdentifier(foreignKey.targetTableName)} (${foreignKey.targetColumns.map(quoteSqliteIdentifier).join(', ')}) ON DELETE ${foreignKey.onDelete.toUpperCase()}`,
+    );
+  }
+
   const tableName = quoteSqliteIdentifier(tablePlan.table.tableName);
 
   return [

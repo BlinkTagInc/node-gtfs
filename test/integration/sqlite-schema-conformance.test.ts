@@ -110,6 +110,49 @@ test('no registered Schedule, extension, or Realtime table imposes hard foreign 
   }
 });
 
+test('optional SQLite foreign keys enforce source-scoped references and cascade deletes', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    createSqliteGtfsTables({
+      database: db,
+      mode: 'recreate',
+      foreignKeys: true,
+    });
+    const routeForeignKeys = db
+      .prepare(`PRAGMA foreign_key_list('trips')`)
+      .all()
+      .map((row) => ({ ...row }))
+      .filter((row) => row.table === 'routes') as Array<
+      Record<string, unknown>
+    >;
+    assert.equal(routeForeignKeys.length, 2);
+    assert.equal(new Set(routeForeignKeys.map((row) => row.id)).size, 1);
+    assert.ok(routeForeignKeys.every((row) => row.table === 'routes'));
+    assert.ok(routeForeignKeys.every((row) => row.on_delete === 'CASCADE'));
+
+    db.exec(`
+      INSERT INTO routes (source_id, route_id, route_type)
+      VALUES ('metro', 'route-1', 3);
+      INSERT INTO trips (source_id, route_id, service_id, trip_id)
+      VALUES ('metro', 'route-1', 'service-1', 'trip-1');
+    `);
+    db.prepare(`DELETE FROM routes WHERE source_id = ? AND route_id = ?`).run(
+      'metro',
+      'route-1',
+    );
+    assert.equal(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM trips WHERE source_id = 'metro'`,
+        )
+        .get()?.count,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test('storage-key strategies enforce distinct table cardinalities', () => {
   const db = new DatabaseSync(':memory:');
   try {

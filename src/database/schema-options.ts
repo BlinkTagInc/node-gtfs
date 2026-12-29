@@ -31,6 +31,7 @@ export function resolveGtfsSchemaPlan(
     keys: [
       'database',
       'extensions',
+      'foreignKeys',
       ...(inspection ? ['includeIndexes'] : ['mode']),
     ],
   });
@@ -56,6 +57,15 @@ export function resolveGtfsSchemaPlan(
     );
   }
   if (
+    options.foreignKeys !== undefined &&
+    typeof options.foreignKeys !== 'boolean'
+  ) {
+    throw createGtfsConfigError(
+      `The \`${method}\` option \`foreignKeys\` must be a boolean`,
+      { method, path: 'foreignKeys' },
+    );
+  }
+  if (
     options.mode !== undefined &&
     !GTFS_SCHEMA_MODES.some((mode) => mode === options.mode)
   ) {
@@ -70,5 +80,8 @@ export function resolveGtfsSchemaPlan(
     ...(options.extensions === undefined
       ? {}
       : { extensions: options.extensions }),
+    ...(options.foreignKeys === undefined
+      ? {}
+      : { foreignKeys: options.foreignKeys }),
   });
 }

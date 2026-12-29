@@ -133,6 +133,7 @@ describe('final v5 configuration resolver', () => {
         database: {
           path: './complete.sqlite',
           durability: 'unsafe-bulk',
+          foreignKeys: true,
         },
         reporting: { level: 'warn', reporter },
         extensions: ['gtfs-realtime', 'gtfs-ride'],
@@ -188,6 +189,7 @@ describe('final v5 configuration resolver', () => {
       dialect: 'sqlite',
       path: './complete.sqlite',
       durability: 'unsafe-bulk',
+      foreignKeys: true,
     });
     assert.equal(resolved.reporting.level, 'warn');
     assert.equal(resolved.reporting.reporter, reporter);

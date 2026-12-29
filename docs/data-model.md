@@ -124,9 +124,11 @@ snapshot, or child-position fields as appropriate.
 In a **References** table, **Applies when** shows which targets apply to
 each row. A match in any applicable target with the same `source_id` is enough.
 
-The database does not enforce these references as foreign keys.
-[Import validation](validation.md) can report missing references. When
-[joining records](sql-queries.md#joining-related-records), include `source_id` in the join.
+The database does not enforce these references as foreign keys by default.
+Set `database.foreignKeys` to `true` for SQLite to enforce supported
+source-scoped references and cascade deletes. [Import validation](validation.md)
+can report missing references. When [joining records](sql-queries.md#joining-related-records),
+include `source_id` in the join.
 
 Translations keep their specification field names and reference values.
 For example, `translations.record_sub_id` can refer to a stop sequence,
