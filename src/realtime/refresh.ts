@@ -334,6 +334,9 @@ export async function refreshGtfsRealtimeOnConnection<DB>(options: {
           ? 'validate'
           : 'ensure',
       extensions: enabledExtensions,
+      ...(resolved.database.foreignKeys === undefined
+        ? {}
+        : { foreignKeys: resolved.database.foreignKeys }),
     });
     await executeGtfsSchemaPlan(connection, storagePlan, {
       requireCompatible: true,

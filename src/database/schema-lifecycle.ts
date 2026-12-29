@@ -43,6 +43,8 @@ export interface GtfsSchemaInspection {
 export interface GtfsSchemaLifecycleOptions extends GtfsExtensionOptions {
   /** Schema behavior. Defaults to `ensure`. */
   readonly mode?: GtfsSchemaMode;
+  /** Add SQLite foreign-key constraints for supported GTFS references. */
+  readonly foreignKeys?: boolean;
 }
 
 export interface GtfsSchemaDatabaseContext {

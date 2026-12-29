@@ -52,6 +52,9 @@ export function initializeGtfsConnection<DB>(
   const path =
     config.path ?? client?.location() ?? DEFAULT_GTFS_DATABASE_CONFIG.path;
   const sqlite = client ?? createOwnedSqliteDatabase(path);
+  if (config.foreignKeys === true) {
+    sqlite.exec('PRAGMA foreign_keys = ON');
+  }
   return Object.freeze({
     dialect,
     database: new Kysely<DB>({ dialect: createSqliteDialect(sqlite) }),

@@ -454,6 +454,9 @@ class GtfsInstance<DB = GtfsDatabase> {
           dialect: this.database.dialect,
           mode,
           extensions: this.extensions,
+          ...(this.#resolvedConfig.database.foreignKeys === undefined
+            ? {}
+            : { foreignKeys: this.#resolvedConfig.database.foreignKeys }),
         });
         const validationStartTime = beginSchemaOperationReporting({
           mode,

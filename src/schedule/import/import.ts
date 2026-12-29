@@ -823,6 +823,9 @@ export async function importGtfsOnConnection<DB>(
       dialect: connection.dialect,
       mode: 'ensure',
       extensions,
+      ...(config.database.foreignKeys === undefined
+        ? {}
+        : { foreignKeys: config.database.foreignKeys }),
     });
     if (connection.sqlite === null) {
       return createKyselyImportTarget({

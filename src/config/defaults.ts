@@ -17,8 +17,9 @@ import type { GtfsReportingLevel } from '../reporting/types.ts';
 export const DEFAULT_GTFS_DATABASE_CONFIG = Object.freeze({
   path: ':memory:',
   durability: 'safe',
+  foreignKeys: false,
 } satisfies Required<
-  Pick<GtfsOwnedSqliteDatabaseConfig, 'path' | 'durability'>
+  Pick<GtfsOwnedSqliteDatabaseConfig, 'path' | 'durability' | 'foreignKeys'>
 >);
 
 export const DEFAULT_GTFS_EXTENSIONS: readonly GtfsExtension[] = Object.freeze(

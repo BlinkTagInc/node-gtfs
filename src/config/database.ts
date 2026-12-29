@@ -13,9 +13,10 @@ import {
   validateKnownConfigKeys,
   readConfigEnum,
   readConfigString,
+  readConfigBoolean,
 } from './readers.ts';
 const KNOWN_KEYS = {
-  database: ['path', 'client', 'durability', 'dialect'],
+  database: ['path', 'client', 'durability', 'foreignKeys', 'dialect'],
 } as const;
 
 export function resolveDatabase<DB>(
@@ -41,6 +42,12 @@ export function resolveDatabase<DB>(
     SQLITE_DURABILITY_MODES,
     DEFAULT_GTFS_DATABASE_CONFIG.durability,
   );
+  const foreignKeys = readConfigBoolean(
+    database.foreignKeys,
+    'database.foreignKeys',
+    context,
+    DEFAULT_GTFS_DATABASE_CONFIG.foreignKeys,
+  );
 
   if (context.format === 'json' && client !== undefined) {
     addConfigIssue(
@@ -65,6 +72,20 @@ export function resolveDatabase<DB>(
       'database.durability',
       'Configuration option `database.durability` is supported only for an owned SQLite database',
     );
+  }
+  if (database.foreignKeys !== undefined && client !== undefined) {
+    try {
+      if (getDatabaseClientDialect(client) !== 'sqlite') {
+        addConfigIssue(
+          context,
+          'invalid-combination',
+          'database.foreignKeys',
+          'Configuration option `database.foreignKeys` is supported only for SQLite databases',
+        );
+      }
+    } catch {
+      // The client validation below reports an invalid client independently.
+    }
   }
   if (
     context.operation === 'import' &&
@@ -95,11 +116,18 @@ export function resolveDatabase<DB>(
       );
       return undefined;
     }
-    return Object.freeze({ dialect, client }) as ResolvedGtfsDatabaseConfig<DB>;
+    return Object.freeze({
+      dialect,
+      client,
+      ...(dialect === 'sqlite' && database.foreignKeys !== undefined
+        ? { foreignKeys }
+        : {}),
+    }) as ResolvedGtfsDatabaseConfig<DB>;
   }
   return Object.freeze({
     dialect: 'sqlite',
     path: path ?? DEFAULT_GTFS_DATABASE_CONFIG.path,
     durability,
+    ...(database.foreignKeys === undefined ? {} : { foreignKeys }),
   });
 }

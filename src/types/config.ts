@@ -31,6 +31,8 @@ export type GtfsExistingDataPolicy = 'replace-source' | 'reject';
 export interface GtfsOwnedSqliteDatabaseConfig {
   readonly path?: string;
   readonly durability?: SqliteDurability;
+  /** Create SQLite foreign-key constraints for supported GTFS references. */
+  readonly foreignKeys?: boolean;
   readonly client?: never;
 }
 
@@ -39,6 +41,8 @@ export interface GtfsBorrowedNativeSqliteDatabaseConfig {
   readonly client: DatabaseSync;
   readonly path?: never;
   readonly durability?: never;
+  /** Create SQLite foreign-key constraints for supported GTFS references. */
+  readonly foreignKeys?: boolean;
 }
 
 /** Database settings for a caller-owned portable Kysely connection. */
@@ -46,6 +50,8 @@ export interface GtfsBorrowedKyselyDatabaseConfig<DB = GtfsDatabase> {
   readonly client: Kysely<DB>;
   readonly path?: never;
   readonly durability?: never;
+  /** Create SQLite foreign-key constraints for supported GTFS references. */
+  readonly foreignKeys?: boolean;
 }
 
 export type GtfsDatabaseConfig<DB = GtfsDatabase> =

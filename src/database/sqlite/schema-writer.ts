@@ -33,6 +33,9 @@ export function applySqliteGtfsTablePlan(
   if (plan.dialect !== 'sqlite') {
     throw new Error('SQLite schema operations require a SQLite storage plan');
   }
+  if (plan.tables.some(({ foreignKeys }) => foreignKeys.length > 0)) {
+    database.exec('PRAGMA foreign_keys = ON');
+  }
   if (plan.mode === 'ensure') {
     const preflight = inspectSqliteGtfsStoragePlan(database, plan, {
       includeIndexes: false,
