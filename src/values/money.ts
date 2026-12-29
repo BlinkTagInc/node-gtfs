@@ -35,13 +35,16 @@ export function decimalStringToMinorUnits(
 
   const integer = match[2] ?? '0';
   const fraction = match[3] ?? match[4] ?? '';
-  if (fraction.length > exponent) {
+  // GTFS prices are plain floats, so feeds pad them with zeros: 5.400000 BRL.
+  if (/[^0]/.test(fraction.slice(exponent))) {
     throw new GtfsMoneyError(
       `${decimal} has more than ${exponent} fractional digits for ${String(currency)}`,
     );
   }
 
-  const magnitude = BigInt(`${integer}${fraction.padEnd(exponent, '0')}`);
+  const magnitude = BigInt(
+    `${integer}${fraction.slice(0, exponent).padEnd(exponent, '0')}`,
+  );
   const minorUnits = match[1] === '-' ? -magnitude : magnitude;
   if (minorUnits < SIGNED_64_MIN || minorUnits > SIGNED_64_MAX) {
     throw new GtfsMoneyError(

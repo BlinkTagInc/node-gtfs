@@ -149,8 +149,18 @@ describe('portable monetary values', () => {
     );
   });
 
+  it('accepts zeros beyond the minor unit, which need no rounding', () => {
+    assert.equal(decimalStringToMinorUnits('5.400000', 'BRL'), 540n);
+    assert.equal(decimalStringToMinorUnits('0.000000', 'USD'), 0n);
+    assert.equal(decimalStringToMinorUnits('.500', 'USD'), 50n);
+    assert.equal(decimalStringToMinorUnits('210.0', 'JPY'), 210n);
+    assert.equal(decimalStringToMinorUnits('-0.0010', 'BHD'), -1n);
+    assert.throws(() => decimalStringToMinorUnits('5.400001', 'BRL'));
+    assert.throws(() => decimalStringToMinorUnits('210.5', 'JPY'));
+  });
+
   it('rejects rounding, unsupported exponents, and overflow', () => {
-    assert.throws(() => decimalStringToMinorUnits('1.230', 'USD'));
+    assert.throws(() => decimalStringToMinorUnits('1.234', 'USD'));
     assert.throws(() => decimalStringToMinorUnits('1', 'XAU'));
     assert.throws(() => decimalStringToMinorUnits('1', null));
     assert.throws(() =>
