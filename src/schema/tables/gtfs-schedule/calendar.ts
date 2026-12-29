@@ -6,6 +6,14 @@ export const calendar = defineGtfsDomainTable({
   specification: 'gtfs-schedule',
   presence: 'conditionally-required',
   primaryKey: ['service_id'],
+  constraints: [
+    {
+      kind: 'range',
+      startField: 'start_date',
+      endField: 'end_date',
+      allowEqual: true,
+    },
+  ],
   fields: {
     service_id: { kind: 'id', presence: 'required' },
     monday: { kind: 'integer', presence: 'required', minimum: 0, maximum: 1 },

@@ -87,7 +87,7 @@ describe('manifest-driven GTFS validation', () => {
     assert.equal(result.shouldReject, true);
   });
 
-  it('detects null-containing duplicate primary keys portably', async (t) => {
+  it('rejects duplicate nullable keys before a permissive import writes them', async (t) => {
     const staged = await stageGtfsSource({
       sourceId: 'test',
       directory: fixture('nullable-keys'),
@@ -106,7 +106,7 @@ describe('manifest-driven GTFS validation', () => {
       ),
       true,
     );
-    assert.equal(result.shouldReject, false);
+    assert.equal(result.shouldReject, true);
     assert.equal(result.valid, false);
   });
 

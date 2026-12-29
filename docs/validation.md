@@ -45,6 +45,18 @@ Duplicate keys still cannot coexist in a table; choose
 `onDuplicateKey: "keep-first"` only when deliberately discarding later duplicates
 is acceptable.
 
+## Dates, attributions, and stop times
+
+All import modes accept valid dates in `YYYYMMDD` or `YYYY-MM-DD` format.
+With validation enabled, these rules also apply.
+
+- In `calendar.txt` and `feed_info.txt`, an end date cannot precede its start
+  date. Both dates can be the same.
+- In `attributions.txt`, supply at most one of `agency_id`, `route_id`, and
+  `trip_id`. Leave all three empty for a feed-wide attribution.
+- In `stop_times.txt`, supply exactly one of `stop_id`, `location_group_id`, and
+  `location_id`.
+
 ## Shapes for continuous-stop service
 
 Trips that allow continuous pickup or drop-off require `shapes.txt`, a
@@ -83,6 +95,11 @@ silent in off mode; explicitly discarding or rejecting them produces a notice.
 
 Set `validation.onDuplicateKey` to `"keep-first"` to retain the first row for
 each key and report later duplicates. The default is `"reject"`.
+
+With validation enabled, the default policy rejects duplicate keys before
+replacement, including in permissive mode. Keys are compared after normalization.
+For example, `20260704` and `2026-07-04` identify the same date for a given
+`service_id` in `calendar_dates.txt`.
 
 Rows with the same key are duplicates even when other values differ. Empty
 key fields count toward the match. For example, two rows in `licenses.txt`

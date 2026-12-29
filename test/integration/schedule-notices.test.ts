@@ -13,7 +13,8 @@ const feed = {
     'stop_id,stop_name,stop_lat,stop_lon\nplatform,North Gate,37,-122',
   'routes.txt': 'route_id,route_type\nr,3',
   'trips.txt': 'route_id,service_id,trip_id\nr,s,a\nr,s,b',
-  'stop_times.txt': 'trip_id,stop_sequence\na,00\na,5\nb,9',
+  'stop_times.txt':
+    'trip_id,stop_sequence,stop_id\na,00,platform\na,5,platform\nb,9,platform',
   'notices.txt': 'notice_id,display_text\nn,Bike reservations recommended.',
   'notice_assignments.txt':
     'notice_id,table_name,record_id\nn,routes,r\nn,trips,b\nn,trip_segments,x\nn,trip_segments,y\nn,stops,platform',

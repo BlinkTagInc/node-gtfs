@@ -83,7 +83,9 @@
     "Magnus Petersen-Paaske",
     "Patrick Steil",
     "Parker Woodworth",
-    "Charlie Tonneslan <cst0520@gmail.com>"
+    "Charlie Tonneslan <cst0520@gmail.com>",
+    "Claniel",
+    "Thaphat"
   ],
   "type": "module",
   "main": "./dist/index.js",

@@ -14,10 +14,7 @@ import type { GtfsShapeRequirements } from '../../validation/shapes.ts';
 import { isEmptyGtfsValue } from '../../values/empty.ts';
 import { getStorageKeyColumnNames } from '../../schema/compile-table.ts';
 import { createValidationNotice } from '../../validation/notice.ts';
-import {
-  GtfsValidationNoticeCode,
-  type GtfsValidationNotice,
-} from '../../diagnostics/errors.ts';
+import { GtfsValidationNoticeCode } from '../../diagnostics/errors.ts';
 import { formatGtfsSourcePosition } from '../../diagnostics/position.ts';
 import type {
   NormalizedImportRecord,
@@ -97,11 +94,12 @@ export async function scanGtfsSourceFile({
     rows: 0,
   });
   const primaryKeys = store.primaryKeys(table.filename);
+  const keepFirst = options.onDuplicateKey === 'keep-first';
   const writeRecord =
     processing.mode === 'stage'
       ? store.recordWriter({
           table,
-          keepFirst: options.onDuplicateKey === 'keep-first',
+          keepFirst,
         })
       : undefined;
   const parsedValues = new Map<string, GtfsPrimitiveParseResult>();
@@ -142,34 +140,28 @@ export async function scanGtfsSourceFile({
         if (table.filename === 'agency.txt' && rowCount === 1) {
           agencyId = validationRecord.agency_id?.trim() || undefined;
         }
-        let duplicateNotices: readonly GtfsValidationNotice[] = [];
         if (options.mode !== 'off') {
-          const source = {
-            headers,
-            records: [{ row: validationRecord, position }],
-          };
+          const sourceRecord = { row: validationRecord, position };
           parsedValues.clear();
           store.addNotices(
             phase + 1,
             validateGtfsPrimitiveRows({
               options,
               table,
-              source,
+              source: { headers, records: [sourceRecord] },
               parsedValues,
               columns: primitiveColumns,
             }),
           );
           store.addNotices(
             phase + 2,
-            validateGtfsSemanticConstraints({ options, table, source }),
+            validateGtfsSemanticConstraints({
+              options,
+              table,
+              record: sourceRecord,
+              parsedValues,
+            }),
           );
-          duplicateNotices = validateGtfsDuplicateKeys({
-            options,
-            table,
-            source,
-            primaryKeys,
-          });
-          store.addNotices(phase + 3, duplicateNotices);
           shapeRequirements?.observe({
             filename: table.filename,
             row: validationRecord,
@@ -212,11 +204,25 @@ export async function scanGtfsSourceFile({
           }
           continue;
         }
+        // keep-first checks normalized storage keys when staging. Preserve its
+        // separate raw-key notices without indexing each key twice for reject.
+        const duplicateNotice =
+          options.mode === 'off'
+            ? undefined
+            : validateGtfsDuplicateKeys({
+                options,
+                table,
+                row: keepFirst ? validationRecord : row,
+                position,
+                primaryKeys,
+              });
         const duplicate = writeRecord?.(rowCount, { row, position });
         if (duplicate !== undefined) {
           rowsSkipped += 1;
         }
-        if (duplicate !== undefined && duplicateNotices.length === 0) {
+        if (duplicateNotice !== undefined) {
+          store.addNotices(phase + 3, [duplicateNotice]);
+        } else if (duplicate !== undefined) {
           store.addNotices(phase + 3, [
             createValidationNotice(options, {
               code: GtfsValidationNoticeCode.DUPLICATE_PRIMARY_KEY,

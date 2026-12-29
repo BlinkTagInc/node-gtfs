@@ -120,8 +120,8 @@ export type GtfsSemanticConstraint =
   | GtfsRangeConstraint
   | GtfsConditionalPresenceConstraint
   | {
-      readonly kind: 'exactly-one';
-      readonly fields: readonly [string, string];
+      readonly kind: 'exactly-one' | 'at-most-one';
+      readonly fields: readonly [string, string, ...string[]];
     };
 
 export type GtfsKeyStrategy = 'columns' | 'canonical' | 'none';

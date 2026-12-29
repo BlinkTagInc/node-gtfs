@@ -62,9 +62,12 @@ export function parseGtfsPrimitiveValue(
   }
 
   if (column.valueKind === 'date') {
-    const compact = String(value).replaceAll('-', '');
-    const date = Number(compact);
-    return /^\d{8}$/.test(compact) && parseGtfsDate(date) !== null
+    const input = String(value);
+    if (!/^(?:\d{8}|\d{4}-\d{2}-\d{2})$/.test(input)) {
+      return { valid: false, reason: 'invalid-date' };
+    }
+    const date = Number(input.replaceAll('-', ''));
+    return parseGtfsDate(date) !== null
       ? { valid: true, value: date }
       : { valid: false, reason: 'invalid-date' };
   }

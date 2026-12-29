@@ -89,6 +89,12 @@ const cases: readonly {
   { field: 'date', input: '20241301', reason: 'invalid-date' },
   { field: 'date', input: '20240400', reason: 'invalid-date' },
   { field: 'date', input: '2024/02/29', reason: 'invalid-date' },
+  { field: 'date', input: '-20240229', reason: 'invalid-date' },
+  { field: 'date', input: '2024-0229', reason: 'invalid-date' },
+  { field: 'date', input: '202402-29', reason: 'invalid-date' },
+  { field: 'date', input: '2024--02-29', reason: 'invalid-date' },
+  { field: 'date', input: '20240-2-29', reason: 'invalid-date' },
+  { field: 'date', input: '20240229-', reason: 'invalid-date' },
   { field: 'date', input: '2024022', reason: 'invalid-date' },
   {
     field: 'time',
@@ -353,7 +359,7 @@ describe('shared GTFS primitive parsing', () => {
     const filePath = path.join(directory, 'stop_times.txt');
     await writeFile(
       filePath,
-      'trip_id,stop_sequence\ntrip,1\ntrip,9007199254740992\ntrip,3\n',
+      'trip_id,stop_sequence,stop_id\ntrip,1,a\ntrip,9007199254740992,b\ntrip,3,c\n',
     );
     const stopTimes = compiledTableRegistry.stopTimes;
     for (const mode of ['strict', 'permissive'] as const) {

@@ -25,7 +25,7 @@ const routes =
   'route_id,route_type,continuous_pickup,continuous_drop_off\nr,3,0,1\n';
 const trips = 'route_id,service_id,trip_id,shape_id\nr,service,t,s\n';
 const stopTimes =
-  'trip_id,stop_sequence,continuous_pickup,continuous_drop_off\nt,10,,\nt,20,,\n';
+  'trip_id,stop_sequence,stop_id,continuous_pickup,continuous_drop_off\nt,10,a,,\nt,20,b,,\n';
 const shapes =
   'shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\ns,0,0,1\ns,1,1,2\n';
 type Fixture = Partial<
@@ -90,7 +90,7 @@ test('continuous pickup and drop-off require shapes for every permitting value a
                 : 'route_id,route_type\nr,3\n',
             'stop_times.txt':
               filename === 'stop_times.txt'
-                ? `trip_id,stop_sequence,${field}\nt,10,${value}\nt,20,1\n`
+                ? `trip_id,stop_sequence,stop_id,${field}\nt,10,a,${value}\nt,20,b,1\n`
                 : stopTimes,
           });
           assert.equal(result.valid, false);
@@ -182,18 +182,18 @@ test('fixed-stop service remains valid without geometry or shape IDs', async (t)
 
 test('stop-time overrides apply per segment and per trip regardless of source row order', async (t) => {
   const cases = [
-    ['both route defaults overridden', 't,10,1,1\nt,20,,\n', false],
-    ['pickup disabled but drop-off inherited', 't,10,1,\nt,20,,\n', true],
+    ['both route defaults overridden', 't,10,a,1,1\nt,20,b,,\n', false],
+    ['pickup disabled but drop-off inherited', 't,10,a,1,\nt,20,b,,\n', true],
     [
       'only final stop allows continuous service',
-      't,10,1,1\nt,20,0,0\n',
+      't,10,a,1,1\nt,20,b,0,0\n',
       false,
     ],
-    ['unsorted explicit segment', 't,30,1,1\nt,10,0,1\nt,20,1,1\n', true],
-    ['unsorted final stop only', 't,30,0,0\nt,10,1,1\nt,20,1,1\n', false],
+    ['unsorted explicit segment', 't,30,c,1,1\nt,10,a,0,1\nt,20,b,1,1\n', true],
+    ['unsorted final stop only', 't,30,c,0,0\nt,10,a,1,1\nt,20,b,1,1\n', false],
     [
       'missing intermediate settings inherit route',
-      't,30,1,1\nt,10,1,1\nt,20,,\n',
+      't,30,c,1,1\nt,10,a,1,1\nt,20,b,,\n',
       true,
     ],
   ] as const;
@@ -211,7 +211,7 @@ test('stop-time overrides apply per segment and per trip regardless of source ro
   }
   const mixedTrips = await validate(t, {
     'trips.txt': trips.replace('t,s', 'fixed,') + 'r,service,t,\n',
-    'stop_times.txt': stopTimes + 'fixed,1,1,1\nfixed,2,,\n',
+    'stop_times.txt': stopTimes + 'fixed,1,a,1,1\nfixed,2,b,,\n',
     'shapes.txt': null,
   });
   assert.equal(mixedTrips.samples.length, 2);
@@ -257,7 +257,7 @@ test('partial imports skip the cross-file rule when a dependency is explicitly e
 test('reports a missing shapes file only once across multiple affected trips', async (t) => {
   const result = await validate(t, {
     'trips.txt': trips + 'r,service,second,s\n',
-    'stop_times.txt': stopTimes + 'second,1,,\nsecond,2,,\n',
+    'stop_times.txt': stopTimes + 'second,1,a,,\nsecond,2,b,,\n',
     'shapes.txt': null,
   });
   assert.equal(result.samples.length, 1);
@@ -302,7 +302,7 @@ test('large trip sets use disk-backed segment summaries and bounded notice sampl
       '\n' +
       Array.from(
         { length: count },
-        (_, i) => `t${i},30,,\nt${i},10,1,1\nt${i},20,0,1\n`,
+        (_, i) => `t${i},30,c,,\nt${i},10,a,1,1\nt${i},20,b,0,1\n`,
       ).join(''),
   });
   let notices = 0;

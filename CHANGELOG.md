@@ -10,11 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Expose `allowMultipleEmptyPrimaryKeys` in `gtfsManifest`.
+- Validate date ranges in `calendar.txt` and `feed_info.txt`, attribution scope in `attributions.txt`, and location choices in `stop_times.txt`.
 
 ### Fixed
 
-- Reject impossible calendar dates in GTFS date fields.
+- Reject impossible calendar dates and malformed date separators. Accept `YYYYMMDD` and `YYYY-MM-DD`.
+- Report duplicate keys after normalization before replacing a source when validation is enabled.
 - Keep all attributions when `attribution_id` is blank or omitted. Earlier v5 beta databases need an [updated schema](docs/troubleshooting.md#the-database-is-missing-tables-or-has-an-incompatible-schema).
+- Accept fare prices padded with zeros
 
 ### Updated
 

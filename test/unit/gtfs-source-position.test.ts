@@ -9,7 +9,10 @@ import { Kysely } from 'kysely';
 
 import { isGtfsError } from '../../src/diagnostics/errors.ts';
 import { readGtfsCsvRecordBatches } from '../../src/schedule/import/csv.ts';
-import { importGtfsSourceDirectly } from '../../src/schedule/import/process-source.ts';
+import {
+  importGtfsSourceDirectly,
+  stageGtfsSource,
+} from '../../src/schedule/import/process-source.ts';
 import { collectStagedImportBatches } from '../helpers/import-batches.ts';
 import { normalizeGtfsRecord } from '../../src/values/normalize-row.ts';
 import { type GtfsSourcePosition } from '../../src/diagnostics/position.ts';
@@ -243,8 +246,17 @@ describe('GTFS source positions', () => {
           agencyRow('fail'),
         ].join('\n'),
       });
-      const batches = await collect(filePath, agency, 2);
-      const [first, second] = batches;
+      // Exercise the writer with a duplicate that normal imports reject before writing.
+      const staged = await stageGtfsSource({
+        directory: path.dirname(filePath),
+        tables: [agency],
+        sourceId: 'test',
+        mode: 'permissive',
+        onUnknownField: 'preserve',
+      });
+      t.after(() => staged.close());
+      assert.equal(staged.validation.shouldReject, true);
+      const [first, second] = staged.batches(agency, 2, 5);
       assert.ok(first);
       assert.ok(second);
       assert.deepEqual(

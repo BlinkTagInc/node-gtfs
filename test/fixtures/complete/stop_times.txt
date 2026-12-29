@@ -2,4 +2,5 @@ trip_id,arrival_time,departure_time,location_group_id,location_id,stop_id,stop_s
 FT1,08:00:00,08:00:30,,,FSTOP1,1,To Second Street,,,0,1,2,3,0.0,1,,
 FT1,08:10:00,08:10:30,,,FSTOP2,2,Terminus,,,1,0,3,2,1500.75,0,,
 FT2,25:30:00,25:31:00,,,FSTOP2,1,Late Night Service,,,0,0,1,1,0.0,1,,
-FT2,,,FLGROUP1,FLOC1,,2,Flex Zone,09:00:00,17:00:00,2,2,,,1500.75,0,FBOOK1,FBOOK2
+FT2,,,FLGROUP1,,,2,Flex Group,09:00:00,17:00:00,2,2,,,1500.75,0,FBOOK1,FBOOK2
+FT2,,,,FLOC1,,3,Flex Zone,09:00:00,17:00:00,2,2,,,1600.0,0,FBOOK1,FBOOK2

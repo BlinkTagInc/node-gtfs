@@ -6,6 +6,12 @@ export const stopTimes = defineGtfsDomainTable({
   specification: 'gtfs-schedule',
   presence: 'required',
   primaryKey: ['trip_id', 'stop_sequence'],
+  constraints: [
+    {
+      kind: 'exactly-one',
+      fields: ['stop_id', 'location_group_id', 'location_id'],
+    },
+  ],
   fields: {
     trip_id: {
       kind: 'id',

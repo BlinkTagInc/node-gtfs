@@ -341,11 +341,16 @@ async function scanGtfsSource({
   const summary = store.consumeNotices(options.onNotice);
   await cancellationCheckpoint();
   const valid = summary.countsBySeverity.error === 0;
+  // A rejected duplicate cannot be stored even in permissive mode.
+  const rejectedDuplicate =
+    options.onDuplicateKey !== 'keep-first' &&
+    (summary.countsByCode[GtfsValidationNoticeCode.DUPLICATE_PRIMARY_KEY] ??
+      0) > 0;
   const validation: GtfsSourceValidationResult = Object.freeze({
     ...summary,
     valid,
     shouldReject:
-      (options.mode === 'strict' || options.mode === 'off') && !valid,
+      rejectedDuplicate || (options.mode !== 'permissive' && !valid),
   });
   return { files, validation, defaultAgencyId };
 }

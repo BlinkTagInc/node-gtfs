@@ -196,9 +196,12 @@ function renderTable(table) {
         lines.push(
           `- ${code(constraint.endField)} must be ${constraint.allowEqual ? 'at least' : 'greater than'} ${code(constraint.startField)}.`,
         );
-      } else if (constraint.kind === 'exactly-one') {
+      } else if ('fields' in constraint) {
+        const fields = new Intl.ListFormat('en').format(
+          constraint.fields.map(code),
+        );
         lines.push(
-          `- Supply exactly one of ${constraint.fields.map(code).join(' and ')}.`,
+          `- Supply ${constraint.kind === 'exactly-one' ? 'exactly' : 'at most'} one of ${fields}.`,
         );
       } else {
         lines.push(

@@ -5,6 +5,14 @@ export const feedInfo = defineGtfsDomainTable({
   tableName: 'feed_info',
   specification: 'gtfs-schedule',
   presence: 'conditionally-required',
+  constraints: [
+    {
+      kind: 'range',
+      startField: 'feed_start_date',
+      endField: 'feed_end_date',
+      allowEqual: true,
+    },
+  ],
   fields: {
     feed_publisher_name: {
       kind: 'text',

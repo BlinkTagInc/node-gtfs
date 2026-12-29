@@ -7,6 +7,9 @@ export const attributions = defineGtfsDomainTable({
   presence: 'optional',
   primaryKey: ['attribution_id'],
   allowMultipleEmptyPrimaryKeys: true,
+  constraints: [
+    { kind: 'at-most-one', fields: ['agency_id', 'route_id', 'trip_id'] },
+  ],
   fields: {
     attribution_id: { kind: 'id' },
     agency_id: {

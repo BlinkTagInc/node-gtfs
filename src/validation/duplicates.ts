@@ -12,13 +12,14 @@ import { isEmptyGtfsValue } from '../values/empty.ts';
 import { createValidationNotice } from './notice.ts';
 import { formatGtfsSourcePosition } from '../diagnostics/position.ts';
 import type {
-  ParsedGtfsSourceFile,
+  GtfsValidationSourceRecord,
   ValidateGtfsSourceOptions,
 } from './types.ts';
+import type { NormalizedImportRow } from '../values/normalize-row.ts';
 import type { GtfsValidationKeyTracker } from '../schedule/import/staging/key-store.ts';
 
 export function encodeRowPrimaryKey(
-  row: Readonly<Record<string, string>>,
+  row: NormalizedImportRow,
   table: CompiledGtfsTable,
 ): string {
   return encodeGtfsCanonicalKey(
@@ -43,42 +44,36 @@ export function encodeRowPrimaryKey(
 export function validateGtfsDuplicateKeys({
   options,
   table,
-  source,
+  row,
+  position,
   primaryKeys,
 }: {
   options: ValidateGtfsSourceOptions;
   table: FileBackedCompiledGtfsTable;
-  source: ParsedGtfsSourceFile;
+  row: NormalizedImportRow;
+  position: GtfsValidationSourceRecord['position'];
   primaryKeys: GtfsValidationKeyTracker;
-}): readonly GtfsValidationNotice[] {
-  if (options.mode === 'off' || table.primaryKey.length === 0) {
-    return [];
+}): GtfsValidationNotice | undefined {
+  if (
+    table.primaryKey.length === 0 ||
+    shouldSkipGtfsDuplicateCheck(table, row)
+  ) {
+    return undefined;
   }
-
-  const notices: GtfsValidationNotice[] = [];
-  for (const { row, position } of source.records) {
-    if (shouldSkipGtfsDuplicateCheck(table, row)) {
-      continue;
-    }
-    const key = encodeRowPrimaryKey(row, table);
-    const firstPosition = primaryKeys.register(key, position);
-    if (firstPosition === undefined) {
-      continue;
-    }
-    notices.push(
-      createValidationNotice(options, {
-        code: GtfsValidationNoticeCode.DUPLICATE_PRIMARY_KEY,
-        severity: options.onDuplicateKey === 'keep-first' ? 'warn' : 'error',
-        message: `${table.filename} ${formatGtfsSourcePosition(position)} duplicates a primary key from ${formatGtfsSourcePosition(firstPosition)}`,
-        filename: table.filename,
-        position,
-        firstPosition,
-        details: {
-          fields: table.primaryKey,
-        },
-      }),
-    );
+  const firstPosition = primaryKeys.register(
+    encodeRowPrimaryKey(row, table),
+    position,
+  );
+  if (firstPosition === undefined) {
+    return undefined;
   }
-
-  return notices;
+  return createValidationNotice(options, {
+    code: GtfsValidationNoticeCode.DUPLICATE_PRIMARY_KEY,
+    severity: options.onDuplicateKey === 'keep-first' ? 'warn' : 'error',
+    message: `${table.filename} ${formatGtfsSourcePosition(position)} duplicates a primary key from ${formatGtfsSourcePosition(firstPosition)}`,
+    filename: table.filename,
+    position,
+    firstPosition,
+    details: { fields: table.primaryKey },
+  });
 }

@@ -12,6 +12,7 @@ const importFixture = (
   db: DatabaseSync,
   fixturePath: string,
   onSourceError: 'abort' | 'continue' = 'abort',
+  mode: 'permissive' | 'off' = 'permissive',
 ) =>
   importGtfs({
     database: { client: db },
@@ -23,7 +24,7 @@ const importFixture = (
           import: {
             onSourceError,
             validation: {
-              mode: 'permissive',
+              mode,
               onUnknownField: 'discard',
             },
           },
@@ -165,7 +166,7 @@ describe('GTFS import regressions:', () => {
         ),
       );
 
-      const report = await importFixture(db, fixturePath, 'continue');
+      const report = await importFixture(db, fixturePath, 'continue', 'off');
 
       const { count } = db
         .prepare('SELECT COUNT(*) AS count FROM stops')

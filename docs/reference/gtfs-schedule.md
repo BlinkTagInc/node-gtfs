@@ -125,6 +125,10 @@ Returned without `select()`: `source_id`, `attribution_id`, `agency_id`, `route_
 | `route_id`  | `routes.txt` → `route_id`  | always       |
 | `trip_id`   | `trips.txt` → `trip_id`    | always       |
 
+### Cross-field rules
+
+- Supply at most one of `agency_id`, `route_id`, and `trip_id`.
+
 ## booking_rules
 
 Repository: `gtfs.schedule.bookingRules`. Database table: `booking_rules`.
@@ -196,6 +200,10 @@ Primary key: `service_id`.
 | `end_date`   | number (YYYYMMDD) | required | —                                   |
 
 Returned without `select()`: `source_id`, `service_id`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`, `start_date`, `end_date`.
+
+### Cross-field rules
+
+- `end_date` must be at least `start_date`.
 
 ## calendar_dates
 
@@ -447,6 +455,10 @@ Primary key: none.
 | `feed_contact_url`    | string or null            | optional    | —                                     |
 
 Returned without `select()`: `source_id`, `feed_publisher_name`, `feed_publisher_url`, `feed_lang`, `default_lang`, `feed_start_date`, `feed_end_date`, `feed_version`, `feed_contact_email`, `feed_contact_url`.
+
+### Cross-field rules
+
+- `feed_end_date` must be at least `feed_start_date`.
 
 ## frequencies
 
@@ -885,6 +897,10 @@ These fields require an explicit `select()` and an enabled generated-column sche
 | `stop_id`                  | `stops.txt` → `stop_id`                     | always       |
 | `pickup_booking_rule_id`   | `booking_rules.txt` → `booking_rule_id`     | always       |
 | `drop_off_booking_rule_id` | `booking_rules.txt` → `booking_rule_id`     | always       |
+
+### Cross-field rules
+
+- Supply exactly one of `stop_id`, `location_group_id`, and `location_id`.
 
 ### Query filters
 

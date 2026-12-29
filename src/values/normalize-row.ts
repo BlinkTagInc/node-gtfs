@@ -123,7 +123,7 @@ function normalizeScheduleFieldValue(
   const invalidDate = parsed.reason === 'invalid-date';
   throw new GtfsError(
     invalidDate
-      ? `Invalid date for ${filename}.${column.name} at ${formatGtfsSourcePosition(position)}; expected YYYYMMDD`
+      ? `Invalid date for ${filename}.${column.name} at ${formatGtfsSourcePosition(position)}; expected YYYYMMDD or YYYY-MM-DD`
       : `Invalid ${column.kind} value for ${filename}.${column.name} at ${formatGtfsSourcePosition(position)}`,
     {
       code: invalidDate
