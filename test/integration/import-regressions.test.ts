@@ -117,6 +117,42 @@ describe('GTFS import regressions:', () => {
     }
   });
 
+  it('should import fare prices padded with zeros', async () => {
+    const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-prices-'));
+    const db = new DatabaseSync(':memory:');
+
+    try {
+      // Rows as São Paulo's SPTrans publishes them.
+      await writeFile(
+        path.join(fixturePath, 'fare_attributes.txt'),
+        [
+          '"fare_id","price","currency_type","payment_method","transfers","transfer_duration"',
+          '"Ônibus","5.300000","BRL","0","","10800"',
+          '"Ônibus + Metrô + CPTM","14.680000","BRL","0","","10800"',
+          '',
+        ].join('\r\n'),
+      );
+
+      await importGtfs({
+        database: { client: db },
+        sources: [{ sourceId: 'test', schedule: { path: fixturePath } }],
+        reporting: { level: 'silent' },
+      });
+
+      const fares = db
+        .prepare('SELECT fare_id, price FROM fare_attributes ORDER BY price')
+        .all()
+        .map((row) => ({ ...row }));
+      assert.deepEqual(fares, [
+        { fare_id: 'Ônibus', price: 530 },
+        { fare_id: 'Ônibus + Metrô + CPTM', price: 1468 },
+      ]);
+    } finally {
+      db.close();
+      await rm(fixturePath, { recursive: true, force: true });
+    }
+  });
+
   it('should retain SQLite batch rollback and duplicate reporting behavior', async () => {
     const fixturePath = mkdtempSync(path.join(tmpdir(), 'gtfs-duplicates-'));
     const db = new DatabaseSync(':memory:');
