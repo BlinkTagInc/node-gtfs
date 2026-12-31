@@ -1132,6 +1132,101 @@ describe('transactional GTFS-Realtime snapshot application', () => {
     }
   });
 
+  test('keeps stop time updates of one trip running on two service days', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'gtfs-rt-start-date-'));
+    const databasePath = path.join(directory, 'realtime.sqlite');
+    const originalFetch = globalThis.fetch;
+    const tripUpdate = (id: string, startDate: string, delay: number) => ({
+      id,
+      tripUpdate: {
+        trip: { tripId: 'trip', startDate },
+        stopTimeUpdate: [
+          { stopSequence: 1, stopId: 'stop', departure: { delay } },
+        ],
+      },
+    });
+    let payload = encodeRealtimeFeed({
+      incrementality: 'FULL_DATASET',
+      timestamp: 1,
+      entities: [
+        tripUpdate('late', '20260101', 43_200),
+        tripUpdate('on-time', '20260102', 0),
+      ],
+    });
+    globalThis.fetch = (async () =>
+      new Response(payload, { status: 200 })) as typeof fetch;
+    const update = () =>
+      refreshGtfsRealtime({
+        database: { path: databasePath },
+        extensions: ['gtfs-realtime'],
+        sources: [
+          {
+            sourceId: 'source',
+            realtime: {
+              feeds: [
+                {
+                  feedId: 'trips',
+                  type: 'tripUpdates',
+                  url: 'https://example.test/trips.pb',
+                },
+              ],
+            },
+          },
+        ],
+        reporting: { level: 'silent' },
+      });
+    let db: DatabaseSync | undefined;
+    try {
+      await update();
+      db = openSqliteDatabase({ path: databasePath });
+      const read = db.prepare(
+        `SELECT trip_update_id, trip_start_date, departure_delay
+         FROM trip_update_stop_time_updates ORDER BY trip_start_date`,
+      );
+      assert.deepEqual(
+        read.all().map((row) => ({ ...row })),
+        [
+          {
+            trip_update_id: 'late',
+            trip_start_date: '20260101',
+            departure_delay: 43_200,
+          },
+          {
+            trip_update_id: 'on-time',
+            trip_start_date: '20260102',
+            departure_delay: 0,
+          },
+        ],
+      );
+
+      payload = encodeRealtimeFeed({
+        incrementality: 'DIFFERENTIAL',
+        timestamp: 2,
+        entities: [tripUpdate('late-new-id', '20260101', 39_600)],
+      });
+      await update();
+      assert.deepEqual(
+        read.all().map((row) => ({ ...row })),
+        [
+          {
+            trip_update_id: 'late-new-id',
+            trip_start_date: '20260101',
+            departure_delay: 39_600,
+          },
+          {
+            trip_update_id: 'on-time',
+            trip_start_date: '20260102',
+            departure_delay: 0,
+          },
+        ],
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      db?.close();
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
+
   test('rolls history, full-feed clearing, and current writes back together', async () => {
     const db = new DatabaseSync(':memory:');
     try {
