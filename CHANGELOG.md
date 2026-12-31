@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the stop time updates of a trip that runs on several service days in one GTFS-Realtime feed
+
 ## [5.0.0-beta.6] - 2026-12-28
 
 ### Added

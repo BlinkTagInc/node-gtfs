@@ -213,6 +213,7 @@ function normalizeTripUpdate(
   ];
   const tripId = entity.tripUpdate?.trip?.tripId ?? null;
   const tripStartTime = entity.tripUpdate?.trip?.startTime ?? null;
+  const tripStartDate = entity.tripUpdate?.trip?.startDate ?? null;
 
   if (tripId !== null) {
     mutations.push({
@@ -225,6 +226,11 @@ function normalizeTripUpdate(
         {
           field: 'trip_start_time',
           value: asRealtimeValue(tripStartTime, 'trip_start_time'),
+          nullSafe: true,
+        },
+        {
+          field: 'trip_start_date',
+          value: asRealtimeValue(tripStartDate, 'trip_start_date'),
           nullSafe: true,
         },
       ],
